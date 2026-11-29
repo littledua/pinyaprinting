@@ -345,7 +345,7 @@
     d = d && typeof d === 'object' ? d : {};
     const rows = a => (Array.isArray(a) ? a : []).filter(x => x && String(x.name || '').trim()).map(x => ({ id: x.id || uid('dr'), name: String(x.name).trim(), cny: Math.max(0, +x.cny || 0) }));
     return {
-      cn: String(d.cn || ''), tuSinh: !!d.tuSinh,
+      cn: String(d.cn || ''), tuSinh: d.tuSinh === true ? true : d.tuSinh === false ? false : null,
       groupMin: Math.max(0, parseInt(d.groupMin, 10) || 0), refundAt: Math.max(0, parseInt(d.refundAt, 10) || 0),
       time: String(d.time || ''), bodies: String(d.bodies || ''), yes: String(d.yes || ''), no: String(d.no || ''), notes: String(d.notes || ''),
       prices: rows(d.prices), extras: rows(d.extras)
@@ -388,6 +388,18 @@
       no: 'Bản vẽ lỗi, không đủ rõ để làm mẫu',
       notes: 'Cần bản vẽ nét; doll tóc rời phải gửi file tách lớp tóc\nSửa file thêu miễn phí 1–3 lần, từ lần 4 tính 20¥/lần (khoảng 80.000đ)\nThêu mặt xong mà chỉnh mặt: từ 50¥/lần (khoảng 200.000đ)\nBản vẽ AI quá khó chỉ làm giống khoảng 60%\nMàu chỉ xưởng chọn giúp có thể lệch; chỉnh vì lệch màu chỉ vẫn tính phí sửa mặt\nThêu máy và làm tay có sai số, không đảm bảo giống bản vẽ 100%\nHuỷ khi đang làm file thêu: hoàn 2/3 · đang thêu mặt: hoàn 1/3 · đã ráp thành con: không hoàn\nMàu lông thật có thể lệch so với bảng màu do màn hình và mỗi đợt nhuộm; lấy hàng thật làm chuẩn\nHàng hỏng hoặc mất khi vận chuyển: khách làm việc với bên vận chuyển để bồi thường\nThời tiết xấu, dịch bệnh làm ngừng vận chuyển thì thời gian kéo dài',
       prices: [], extras: [] }
+  }, {
+    key: 'cake', name: 'Cake', contact: 'Xiaohongshu: https://xhslink.cn/m/AQR0XO2wBjw',
+    fnote: 'Giá đại hoá ¥/con (50/100/200/500/800/1000/1500/2000 con): 5cm 52/50/48/44/42/40/38/36 · 10cm 56/54/52/47/45/43/40/38 · 20cm 73/68/60/53/50/48/46/44 · 10cm thân con vật 63/58/56/53/50/47/44/41 · 10cm doll tròn 53/49/47/45/43/41/39/37. Chưa hỏi tư sinh, phí mẫu, thời gian.',
+    desc: 'Xưởng nhận đặt theo đoàn từ 50 con, đặt càng nhiều giá mỗi con càng rẻ. Nhắn shop để báo giá theo số lượng.',
+    doll: { cn: '糕糕', tuSinh: null, groupMin: 50, refundAt: 0, time: '',
+      bodies: '5cm: thân thường\n10cm: thân thường, thân con vật, doll tròn\n20cm: thân thường',
+      yes: '', no: '',
+      notes: 'Phụ phí tính trên mỗi con\nPhụ phí đặc biệt khác: xưởng báo giá riêng',
+      prices: [],
+      extras: [{ name: 'Lọn tóc dựng, mảng tóc nhỏ', cny: 1 }, { name: 'Còi kêu chít chít, mảng tóc lớn sau đầu, ghép vải', cny: 2 },
+        { name: 'In hoa văn, giặt wash, lông thỏ, chải hoa văn, miếng thêu dán', cny: 3 }, { name: 'Tai đuôi cố định hoặc buộc thun, sừng, cánh', cny: 4 },
+        { name: 'Tai đuôi nam châm', cny: 5 }, { name: 'Khung xương', cny: 13 }] }
   }];
 
   // ==== Dữ liệu mẫu ====

@@ -841,10 +841,10 @@
           <div class="field"><label for="dd-time">Thời gian dự kiến</label><input id="dd-time" ${b} data-k="d:time" value="${esc(d.time)}" autocomplete="off" placeholder="VD: khoảng 1,5–2 tháng"></div>
           <div class="field"><label for="dd-group">Nhận đoàn từ</label><div class="unit"><input id="dd-group" ${b} data-k="d:groupMin" value="${esc(d.groupMin || '')}" inputmode="numeric" autocomplete="off" placeholder="0"><span>con</span></div><p class="hint">Bỏ trống nếu không nhận đoàn.</p></div>
           <div class="field"><label for="dd-refund">Hoàn phí mẫu khi đủ</label><div class="unit"><input id="dd-refund" ${b} data-k="d:refundAt" value="${esc(d.refundAt || '')}" inputmode="numeric" autocomplete="off" placeholder="0"><span>con</span></div></div>
-          <label class="check full"><input type="checkbox" id="dd-ts" ${b} data-k="d:tuSinh"${d.tuSinh ? ' checked' : ''}>Nhận tư sinh (làm 1 con lẻ)</label>
+          <div class="field"><label for="dd-ts">Tư sinh (làm 1 con lẻ)</label><select id="dd-ts" ${b} data-k="d:tuSinh">${[['', 'Chưa rõ, không ghi'], ['1', 'Có nhận'], ['0', 'Không nhận']].map(([v, l]) => `<option value="${v}"${(d.tuSinh === true ? '1' : d.tuSinh === false ? '0' : '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
         </div>
       </section>
-      <section class="panel"><div class="panel-h"><h2>${d.tuSinh ? 'Giá tư sinh' : 'Phí làm mẫu'}</h2><span class="muted">Tỉ giá ${fmt.num(P.cnyRate(db))}₫/¥${+s.dollFee ? ' · tiền công +' + fmt.vnd(s.dollFee) : ''}</span></div>
+      <section class="panel"><div class="panel-h"><h2>${d.tuSinh === true ? 'Giá tư sinh' : d.tuSinh === false ? 'Phí làm mẫu' : 'Bảng giá'}</h2><span class="muted">Tỉ giá ${fmt.num(P.cnyRate(db))}₫/¥${+s.dollFee ? ' · tiền công +' + fmt.vnd(s.dollFee) : ''}</span></div>
         <p class="hint" style="margin-bottom:12px">Nhập giá xưởng bằng tệ. Web đổi ra tiền Việt (làm tròn lên nghìn) và cộng tiền công. Sửa tỉ giá, tiền công ở <a href="#cai-dat">Cài đặt</a>. Giá đoàn không hiện, khách nhắn shop để hỏi.</p>
         <div class="vrows">${dollRows(db, p, 'prices', 'Size · kiểu thân', true)}</div>
         <p class="err" id="err-pf-variants" style="margin-top:8px"></p>
@@ -1897,7 +1897,7 @@
     }
     if (ui.prod.doll && k && k.indexOf('d:') === 0) {
       const f = k.slice(2);
-      if (f === 'tuSinh') ui.prod.doll.tuSinh = el.checked;
+      if (f === 'tuSinh') ui.prod.doll.tuSinh = val === '1' ? true : val === '0' ? false : null;
       else if (f === 'groupMin' || f === 'refundAt') ui.prod.doll[f] = parseInt(val.replace(/\D/g, ''), 10) || '';
       else ui.prod.doll[f] = val;
       return;
@@ -2281,10 +2281,8 @@
       setErr('pf-name', ''); setErr('pf-variants', '');
       if (!p.name.trim()) { setErr('pf-name', p.doll ? 'Nhập tên xưởng.' : 'Nhập tên sản phẩm.'); ok = false; }
       if (p.doll) {
-        const rows = p.doll.prices.filter(x => String(x.name).trim());
         const bad = p.doll.prices.filter(x => String(x.name).trim() && (x.cny === '' || !(+x.cny > 0)));
-        if (!rows.length) { setErr('pf-variants', 'Cần ít nhất một dòng giá có tên và giá ¥.'); ok = false; }
-        else if (bad.length) { setErr('pf-variants', 'Mỗi dòng giá cần có giá ¥.'); bad.forEach(x => { const el = document.getElementById('dl-prices-c-' + x.id); if (el) el.setAttribute('aria-invalid', 'true'); }); ok = false; }
+        if (bad.length) { setErr('pf-variants', 'Mỗi dòng giá cần có giá ¥.'); bad.forEach(x => { const el = document.getElementById('dl-prices-c-' + x.id); if (el) el.setAttribute('aria-invalid', 'true'); }); ok = false; }
         if (!ok) { const first = f.querySelector('[aria-invalid="true"]') || document.getElementById('pf-name'); if (first) first.focus(); return; }
         const dbNow = P.load();
         const doll = P.normDoll(p.doll);

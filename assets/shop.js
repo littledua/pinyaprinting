@@ -229,6 +229,7 @@
         <span class="pc-moq">Từ ${fmt.num(min)} cái</span>
         <span class="pc-price">${pr.min !== pr.max ? '<small>từ</small>' : ''}<b>${fmt.vnd(pr.min)}</b>${P.isCatalog(db) ? '' : '<span class="pc-plus" aria-hidden="true">+</span>'}</span></span></a>`;
   }
+  const tsTag = d => d.tuSinh === true ? '<span class="dtag yes">Nhận tư sinh</span>' : d.tuSinh === false ? '<span class="dtag no">Tạm không nhận tư sinh</span>' : '';
   // Thẻ xưởng doll: tên Việt + tên Trung, nhận/không nhận tư sinh, đoàn từ bao nhiêu, giá thấp nhất
   function dollCard(db, p, i) {
     const d = P.normDoll(p.doll);
@@ -236,8 +237,8 @@
     return `<a class="pcard dcard" href="#sp-${esc(p.id)}"${i != null ? ` style="--i:${Math.min(i, 11)}"` : ''}>
       <span class="pc-img">${P.thumb(db, p, 'pimg')}</span>
       <span class="pc-body"><h3>${esc(p.name)}</h3>${d.cn ? `<span class="dc-cn" lang="zh-Hans">${esc(d.cn)}</span>` : ''}
-        <span class="dc-tags">${d.tuSinh ? '<span class="dtag yes">Nhận tư sinh</span>' : '<span class="dtag no">Tạm không nhận tư sinh</span>'}${d.groupMin ? `<span class="dtag">Đoàn từ ${fmt.num(d.groupMin)} con</span>` : ''}</span>
-        ${p.variants.length ? `<span class="pc-price"><small>${d.tuSinh ? 'Tư sinh từ' : 'Phí mẫu từ'}</small><b>${fmt.vnd(pr.min)}</b></span>` : ''}</span></a>`;
+        <span class="dc-tags">${tsTag(d)}${d.groupMin ? `<span class="dtag">Đoàn từ ${fmt.num(d.groupMin)} con</span>` : ''}</span>
+        ${p.variants.length ? `<span class="pc-price"><small>${d.tuSinh === true ? 'Tư sinh từ' : d.tuSinh === false ? 'Phí mẫu từ' : 'Giá từ'}</small><b>${fmt.vnd(pr.min)}</b></span>` : ''}</span></a>`;
   }
 
   // Ảnh cho bong bóng danh mục: ảnh bìa (ảnh đầu tiên) của sản phẩm đầu tiên có ảnh trong danh mục.
@@ -954,13 +955,14 @@
         </div>
         <div class="pinfo">
           <div class="pd-head">${P.catTag(db, p.catId)}<h1>${esc(p.name)}</h1>${d.cn ? `<p class="dc-cn" lang="zh-Hans">${esc(d.cn)}</p>` : ''}</div>
-          <div class="dc-tags">${d.tuSinh ? '<span class="dtag yes">Nhận tư sinh</span>' : '<span class="dtag no">Tạm không nhận tư sinh</span>'}${d.groupMin ? `<span class="dtag">Đoàn từ ${fmt.num(d.groupMin)} con</span>` : ''}${d.refundAt ? `<span class="dtag lemon">Đủ ${fmt.num(d.refundAt)} con hoàn phí mẫu</span>` : ''}</div>
-          <p class="dnote ${d.tuSinh ? 'yes' : 'no'}">${d.tuSinh
+          <div class="dc-tags">${tsTag(d)}${d.groupMin ? `<span class="dtag">Đoàn từ ${fmt.num(d.groupMin)} con</span>` : ''}${d.refundAt ? `<span class="dtag lemon">Đủ ${fmt.num(d.refundAt)} con hoàn phí mẫu</span>` : ''}</div>
+          <p class="dnote ${d.tuSinh === true ? 'yes' : d.tuSinh === false ? 'no' : 'info'}">${d.tuSinh === true
             ? `Xưởng nhận làm 1 con lẻ.${d.groupMin ? ` Đặt theo đoàn từ ${fmt.num(d.groupMin)} con thì nhắn shop để có giá đoàn.` : ''}`
-            : `Xưởng tạm không nhận làm 1 con lẻ.${d.groupMin ? ` Nhận đoàn từ ${fmt.num(d.groupMin)} con,` : ''} nhắn shop để báo giá đoàn.`}</p>
-          ${d.prices.length ? `<section class="pd-box"><h2>${d.tuSinh ? 'Giá tư sinh (1 con)' : 'Phí làm mẫu khi mở đoàn'}</h2>
-            <table class="dprice"><tbody>${d.prices.map(x => `<tr><td>${esc(x.name)}</td><td>${fmt.vnd(P.dollVnd(db, x.cny, true))}</td></tr>`).join('')}</tbody></table>
-            ${d.extras.length ? `<h3>Phụ phí</h3><table class="dprice"><tbody>${d.extras.map(x => `<tr><td>${esc(x.name)}</td><td>+${fmt.vnd(P.dollVnd(db, x.cny))}</td></tr>`).join('')}</tbody></table>` : ''}
+            : d.tuSinh === false ? `Xưởng tạm không nhận làm 1 con lẻ.${d.groupMin ? ` Nhận đoàn từ ${fmt.num(d.groupMin)} con,` : ''} nhắn shop để báo giá đoàn.`
+            : `${d.groupMin ? `Xưởng nhận đặt theo đoàn từ ${fmt.num(d.groupMin)} con.` : 'Xưởng nhận đặt theo đoàn.'} Nhắn shop để báo giá theo số lượng.`}</p>
+          ${d.prices.length || d.extras.length ? `<section class="pd-box">${d.prices.length ? `<h2>${d.tuSinh === true ? 'Giá tư sinh (1 con)' : d.tuSinh === false ? 'Phí làm mẫu khi mở đoàn' : 'Bảng giá'}</h2>
+            <table class="dprice"><tbody>${d.prices.map(x => `<tr><td>${esc(x.name)}</td><td>${fmt.vnd(P.dollVnd(db, x.cny, true))}</td></tr>`).join('')}</tbody></table>` : ''}
+            ${d.extras.length ? `<h${d.prices.length ? 3 : 2}>Phụ phí${d.prices.length ? '' : ' (mỗi con)'}</h${d.prices.length ? 3 : 2}><table class="dprice"><tbody>${d.extras.map(x => `<tr><td>${esc(x.name)}</td><td>+${fmt.vnd(P.dollVnd(db, x.cny))}</td></tr>`).join('')}</tbody></table>` : ''}
             <p class="dgroup">Giá đoàn: nhắn shop báo giá, tuỳ số lượng.</p></section>` : `<p class="muted">Xưởng đang cập nhật giá, nhắn shop để hỏi.</p>`}
           <div class="pbtns one"><button class="btn btn-cta" type="button" data-act="ask" data-what="${esc(what)}">${ICON.chat}Nhắn shop đặt xưởng này</button></div>
           ${bodies ? `<section class="pd-box"><h2>Kiểu thân xưởng làm</h2><ul class="dbodies">${bodies}</ul></section>` : ''}
@@ -971,7 +973,7 @@
           ${p.desc ? `<section class="pd-box"><h2>Ghi chú</h2><p class="pdesc">${esc(p.desc)}</p></section>` : ''}
         </div>
       </div></div>
-      <div class="float-bar" role="region" aria-label="Nhắn shop"><div class="fb-sum"><b>${esc(p.name)}</b><small>${d.tuSinh ? 'Nhận tư sinh' : 'Nhận đoàn'}</small></div>
+      <div class="float-bar" role="region" aria-label="Nhắn shop"><div class="fb-sum"><b>${esc(p.name)}</b><small>${d.tuSinh === true ? 'Nhận tư sinh' : 'Nhận đoàn'}</small></div>
         <button class="btn btn-cta" type="button" data-act="ask" data-what="${esc(what)}">Nhắn shop</button></div>`;
   }
 

@@ -499,3 +499,4 @@ h1,h2,h3{font-family:var(--font-display)}
 .doll-page .pd-facts{grid-template-columns:1fr}
 .dnotes{margin:0;padding-left:1.1em;display:grid;gap:6px;font-size:.94rem}
 .dnotes li::marker{color:var(--sky)}
+.dnote.info{background:var(--sky-soft);color:var(--sky-deep)}
