@@ -400,6 +400,22 @@
       extras: [{ name: 'Lọn tóc dựng, mảng tóc nhỏ', cny: 1 }, { name: 'Còi kêu chít chít, mảng tóc lớn sau đầu, ghép vải', cny: 2 },
         { name: 'In hoa văn, giặt wash, lông thỏ, chải hoa văn, miếng thêu dán', cny: 3 }, { name: 'Tai đuôi cố định hoặc buộc thun, sừng, cánh', cny: 4 },
         { name: 'Tai đuôi nam châm', cny: 5 }, { name: 'Khung xương', cny: 13 }] }
+  }, {
+    key: 'songshu', name: 'Sóc Bambola', contact: 'WeChat: songshu45690 · Xiaohongshu: https://xhslink.cn/m/7RIXug6tDxU',
+    fnote: 'Giá đoàn ¥/con (50/100/200/300/500/800/1000 con): 5–10cm 57/54/51/48/45/43/41 · 15–20cm 62/59/56/53/50/48/46 · 25cm 72/69/66/63/60/58/56 · 30cm 82/79/76/73/70/68/66. Chưa hỏi tư sinh, phí mẫu, thời gian.',
+    desc: 'Xưởng nhận đặt theo đoàn từ 50 con, đặt càng nhiều giá mỗi con càng rẻ. Nhắn shop để báo giá theo số lượng.',
+    doll: { cn: '松鼠bambola', tuSinh: null, groupMin: 50, refundAt: 0, time: '',
+      bodies: 'Size: 5–10cm, 15–20cm, 25cm, 30cm',
+      yes: '', no: '',
+      notes: 'Phụ phí tính trên mỗi con\nDòng ghi "từ" là mức thấp nhất, xưởng báo giá theo kích thước thật\nPhụ phí khác (giặt wash, lông thỏ, tóc xù, chải hoa văn…) từ 3¥ mỗi con',
+      prices: [],
+      extras: [{ name: 'Tai, đuôi cố định', cny: 3 }, { name: 'Tai, đuôi buộc thun', cny: 5 }, { name: 'Tai, đuôi nam châm', cny: 7 },
+        { name: 'Tai to, đuôi to (cộng thêm)', cny: 3 }, { name: 'Tai, đuôi ghép vải (cộng thêm)', cny: 2 },
+        { name: 'Mảng tóc lớn sau đầu', cny: 6 }, { name: 'Mảng tóc thêu lật được (từ)', cny: 6 }, { name: 'Thêu diện tích lớn (từ)', cny: 5 },
+        { name: 'Lọn tóc dựng thành mảng', cny: 3 }, { name: 'Lọn tóc dựng 1 lọn', cny: 1 }, { name: 'Còi kêu chít chít', cny: 4 },
+        { name: 'Dây thép uốn dáng', cny: 1 }, { name: 'Tóc sợi chịu nhiệt (mỗi hàng)', cny: 4 },
+        { name: 'Khung xương 10–20cm', cny: 14 }, { name: 'Khung xương 25–30cm', cny: 20 },
+        { name: 'Giặt wash, lông thỏ, tóc xù, chải hoa văn (từ)', cny: 3 }] }
   }];
 
   // ==== Dữ liệu mẫu ====
