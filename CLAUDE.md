@@ -23,7 +23,8 @@ Sau khi chỉnh xong và đã tự kiểm tra thì tự merge vào `main` (chủ
 - Khách không bao giờ được thấy link nguồn ảnh; không lưu link nguồn vào dữ liệu sản phẩm.
 
 ## Về dự án
-- Web tĩnh HTML/CSS/JS thuần, **không build**, chạy trên GitHub Pages: https://littledua.github.io/pinyaprinting/ (admin: `admin.html`).
+- Web tĩnh HTML/CSS/JS thuần, **không build**, chạy trên Cloudflare Workers (tên `pinya`): https://pinya.nhoks2nuest.workers.dev/ (admin: `/admin`). Mỗi lần đẩy `main`, Cloudflare tự build theo `wrangler.jsonc`: chỉ chép `index.html`, `admin.html`, `assets/`, `pearly/` vào `dist/` rồi đưa lên. Thêm file/thư mục mới cho web thì nhớ thêm vào lệnh build đó. Link GitHub Pages cũ (littledua.github.io/pinyaprinting) bỏ.
+- Chế độ catalogue (bật mặc định): khách chỉ xem giá, mẫu, nhắn shop; giỏ hàng/thanh toán ẩn. Xưởng doll là sản phẩm có trường `doll` (giá ¥, tỉ giá `cnyRate` ở Cài đặt). Liên hệ và giá đoàn của xưởng chỉ để trong thẻ xưởng (dữ liệu riêng admin), không ghi vào code.
 - Nhánh làm việc: `claude/pinya-printing-web-6xrt0s`. Đẩy lên nhánh rồi `git push origin HEAD:main`.
 - `index.html` (cửa hàng), `admin.html`, `assets/` (`pinya.js` dữ liệu + logic, `shop.js`, `admin.js`, `base.css`, `shop.css`, `app.css`, `config.js`, `vendor/supabase.js`), `pearly/` (chỉ còn trang chuyển hướng + `sw.js` tự gỡ; app Pearly đã dời sang repo `littledua/pearly`, link https://littledua.github.io/pearly/), `supabase/` (schema, Edge Function `import-images`), `HUONG-DAN.md`.
 - Backend Supabase: bảng `records`, RLS, RPC cho khách (`submit_order`, `track_orders`, `customer_action`). Khóa publishable trong `assets/config.js`; không đưa khóa bí mật vào repo.
