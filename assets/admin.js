@@ -669,6 +669,7 @@
 
     return `${manageTabs('products')}<div class="page-head"><div><h1>Sản phẩm</h1><p>${db.products.length} sản phẩm · ${db.products.filter(p => p.active).length} đang bán</p></div>
         <a class="btn btn-cta btn-sm" href="#sp-moi">Thêm sản phẩm</a></div>
+      ${P.DOLL_PRESETS.filter(x => !db.products.some(p => p.doll && p.doll.cn === x.doll.cn)).map(x => `<div class="note-box" style="margin-bottom:16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between"><span>Xưởng doll <b>${esc(x.doll.cn)} (${esc(x.name)})</b> đã được nhập sẵn bảng giá bạn gửi. Thêm vào cửa hàng?</span><button class="btn btn-cta btn-sm" type="button" data-act="doll-preset" data-k="${esc(x.key)}">Thêm xưởng ${esc(x.name)}</button></div>`).join('')}
       ${demo ? `<p class="note-box" style="margin-bottom:16px">Đang có ${demo} sản phẩm mẫu để xem thử, giá chỉ là ví dụ. Sửa thành sản phẩm thật, hoặc xóa hết ở <a href="#cai-dat">Cài đặt</a>.</p>` : ''}
       <div class="toolbar">
         <label class="sr-only" for="p-search">Tìm sản phẩm</label>
@@ -820,6 +821,49 @@
     }
   }
 
+  // ==== Trang xưởng doll: giá nhập bằng ¥, web tự đổi ra ₫ theo tỉ giá ở Cài đặt ====
+  function dollRows(db, p, list, label, withFee) {
+    const b = 'data-bind="1"';
+    return p.doll[list].map((x, i) => `<div class="vrow drow">
+        <div class="field"><label for="dl-${list}-n-${x.id}">${label}</label><input id="dl-${list}-n-${x.id}" ${b} data-dl="${list}" data-di="${x.id}" data-k="name" value="${esc(x.name)}" autocomplete="off" placeholder="${list === 'prices' ? 'VD: 20cm thân thường' : 'VD: Tóc xù'}"></div>
+        <div class="field"><label for="dl-${list}-c-${x.id}">Giá xưởng</label><div class="unit"><input id="dl-${list}-c-${x.id}" ${b} data-dl="${list}" data-di="${x.id}" data-k="cny" value="${x.cny === '' ? '' : esc(x.cny)}" inputmode="decimal" autocomplete="off" placeholder="0"><span>¥</span></div></div>
+        <div class="field"><span class="lbl-s">Khách thấy</span><b class="d-out" id="dl-${list}-o-${x.id}">${x.cny === '' ? '–' : (withFee ? '' : '+') + fmt.vnd(P.dollVnd(db, x.cny, withFee))}</b></div>
+        <button class="icon-btn" type="button" data-act="dl-rm" data-dl="${list}" data-id="${x.id}" aria-label="Xóa dòng ${i + 1}">×</button>
+      </div>`).join('');
+  }
+  function dollPanels(db, p) {
+    const d = p.doll, b = 'data-bind="1"', s = db.settings;
+    return `<section class="panel"><div class="panel-h"><h2>Xưởng doll</h2></div>
+        <div class="form-grid">
+          <div class="field"><label for="dd-cn">Tên tiếng Trung (khách thấy)</label><input id="dd-cn" lang="zh-Hans" ${b} data-k="d:cn" value="${esc(d.cn)}" autocomplete="off" placeholder="VD: 绵绻玩偶工厂"></div>
+          <div class="field"><label for="dd-time">Thời gian dự kiến</label><input id="dd-time" ${b} data-k="d:time" value="${esc(d.time)}" autocomplete="off" placeholder="VD: khoảng 1,5–2 tháng"></div>
+          <div class="field"><label for="dd-group">Nhận đoàn từ</label><div class="unit"><input id="dd-group" ${b} data-k="d:groupMin" value="${esc(d.groupMin || '')}" inputmode="numeric" autocomplete="off" placeholder="0"><span>con</span></div><p class="hint">Bỏ trống nếu không nhận đoàn.</p></div>
+          <div class="field"><label for="dd-refund">Hoàn phí mẫu khi đủ</label><div class="unit"><input id="dd-refund" ${b} data-k="d:refundAt" value="${esc(d.refundAt || '')}" inputmode="numeric" autocomplete="off" placeholder="0"><span>con</span></div></div>
+          <label class="check full"><input type="checkbox" id="dd-ts" ${b} data-k="d:tuSinh"${d.tuSinh ? ' checked' : ''}>Nhận tư sinh (làm 1 con lẻ)</label>
+        </div>
+      </section>
+      <section class="panel"><div class="panel-h"><h2>${d.tuSinh ? 'Giá tư sinh' : 'Phí làm mẫu'}</h2><span class="muted">Tỉ giá ${fmt.num(P.cnyRate(db))}₫/¥${+s.dollFee ? ' · tiền công +' + fmt.vnd(s.dollFee) : ''}</span></div>
+        <p class="hint" style="margin-bottom:12px">Nhập giá xưởng bằng tệ. Web đổi ra tiền Việt (làm tròn lên nghìn) và cộng tiền công. Sửa tỉ giá, tiền công ở <a href="#cai-dat">Cài đặt</a>. Giá đoàn không hiện, khách nhắn shop để hỏi.</p>
+        <div class="vrows">${dollRows(db, p, 'prices', 'Size · kiểu thân', true)}</div>
+        <p class="err" id="err-pf-variants" style="margin-top:8px"></p>
+        <div class="actions" style="margin-top:12px"><button class="btn btn-quiet btn-sm" type="button" data-act="dl-add" data-dl="prices">+ Thêm dòng giá</button></div>
+        <h3 class="sec-title">Phụ phí</h3>
+        <div class="vrows">${dollRows(db, p, 'extras', 'Phụ phí', false)}</div>
+        <div class="actions" style="margin-top:12px"><button class="btn btn-quiet btn-sm" type="button" data-act="dl-add" data-dl="extras">+ Thêm phụ phí</button></div>
+      </section>
+      <section class="panel"><div class="panel-h"><h2>Kiểu thân, nhận và không nhận</h2></div>
+        <div class="form-grid">
+          <div class="field full"><label for="dd-bodies">Kiểu thân xưởng làm</label><textarea id="dd-bodies" ${b} data-k="d:bodies" rows="5" placeholder="Mỗi dòng một size. VD:
+10cm: thân thường, thân cún
+20cm: thân thường, mũm mĩm">${esc(d.bodies)}</textarea></div>
+          <div class="field"><label for="dd-yes">Nhận / có</label><textarea id="dd-yes" ${b} data-k="d:yes" rows="4" placeholder="Mỗi dòng một ý">${esc(d.yes)}</textarea></div>
+          <div class="field"><label for="dd-no">Không nhận</label><textarea id="dd-no" ${b} data-k="d:no" rows="4" placeholder="Mỗi dòng một ý">${esc(d.no)}</textarea></div>
+        </div>
+        <p class="hint">Liên hệ WeChat và ghi chú riêng của xưởng để ở trang <a href="#xuong">Xưởng</a>, khách không thấy.</p>
+      </section>`;
+  }
+  const dollDraft = d => { const n = P.normDoll(d); ['prices', 'extras'].forEach(k => { if (!n[k].length && k === 'prices') n[k] = [{ id: P.uid('dr'), name: '', cny: '' }]; }); return n; };
+
   function viewProduct(db) {
     const p = ui.prod;
     if (!p) return `<a class="back" href="#san-pham">← Sản phẩm</a><div class="panel empty"><h3>Không tìm thấy sản phẩm</h3><p>Sản phẩm có thể đã bị xóa.</p></div>`;
@@ -834,23 +878,30 @@
         <button class="icon-btn" type="button" data-act="v-rm" data-id="${v.id}" aria-label="Xóa phân loại ${i + 1}"${p.variants.length < 2 ? ' disabled' : ''}>×</button>
       </div>`).join('');
     const live = !p._new && p.active;
+    const doll = !!p.doll;
+    const kindBox = `<section class="panel"><div class="panel-h"><h2>Loại trang</h2></div>
+      <div class="checks">
+        <label class="check"><input type="radio" name="pf-kind" value="item" data-act-radio="kind"${doll ? '' : ' checked'}>Sản phẩm in (giá theo phân loại)</label>
+        <label class="check"><input type="radio" name="pf-kind" value="doll" data-act-radio="kind"${doll ? ' checked' : ''}>Xưởng doll (giá nhập bằng ¥)</label>
+      </div></section>`;
     return `<a class="back" href="#san-pham">← Sản phẩm</a>
       <div class="page-head"><div><h1>${p._new ? 'Thêm sản phẩm' : esc(p.name || 'Sửa sản phẩm')}</h1>${p.demo ? '<p>Sản phẩm mẫu, giá chỉ là ví dụ.</p>' : ''}</div>
         ${live ? `<a class="btn btn-ghost btn-sm" href="index.html#sp-${esc(p.id)}">Xem trên cửa hàng</a>` : ''}</div>
       <form id="prod-form" class="detail" novalidate>
         <div class="stack">
+          ${kindBox}
           <section class="panel"><div class="panel-h"><h2>Thông tin</h2></div>
             <div class="form-grid">
-              <div class="field full"><label for="pf-name">Tên sản phẩm <span class="req" aria-hidden="true">*</span></label>
+              <div class="field full"><label for="pf-name">${doll ? 'Tên xưởng (khách thấy)' : 'Tên sản phẩm'} <span class="req" aria-hidden="true">*</span></label>
                 <input id="pf-name" ${b} data-k="name" value="${esc(p.name)}" autocomplete="off" placeholder="VD: Móc khóa acrylic" aria-describedby="err-pf-name"><p class="err" id="err-pf-name"></p></div>
               <div class="field"><label for="pf-cat">Danh mục <span class="req" aria-hidden="true">*</span></label>
                 <select id="pf-cat" ${b} data-k="catId">${db.categories.map(c => `<option value="${esc(c.id)}"${c.id === p.catId ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
-              <div class="field"><label for="pf-lead">Thời gian sản xuất</label><div class="unit"><input id="pf-lead" ${b} data-k="leadDays" value="${esc(p.leadDays || '')}" inputmode="numeric" autocomplete="off"><span>ngày</span></div></div>
-              <div class="field full"><label for="pf-desc">Mô tả</label>
+              ${doll ? '' : `<div class="field"><label for="pf-lead">Thời gian sản xuất</label><div class="unit"><input id="pf-lead" ${b} data-k="leadDays" value="${esc(p.leadDays || '')}" inputmode="numeric" autocomplete="off"><span>ngày</span></div></div>`}
+              <div class="field full"><label for="pf-desc">${doll ? 'Ghi chú cho khách' : 'Mô tả'}</label>
                 <textarea id="pf-desc" ${b} data-k="desc" rows="4" placeholder="Chất liệu, kỹ thuật in, lưu ý khi gửi file…">${esc(p.desc)}</textarea></div>
             </div>
           </section>
-          ${p.groups.length ? `<section class="panel"><div class="panel-h"><h2>Phân loại</h2><span class="muted">${p.groups.length} nhóm</span></div>
+          ${doll ? dollPanels(db, p) : p.groups.length ? `<section class="panel"><div class="panel-h"><h2>Phân loại</h2><span class="muted">${p.groups.length} nhóm</span></div>
               <p class="hint" style="margin-bottom:12px">Chọn các giá trị bán ở từng nhóm, web tự ghép thành các tổ hợp để bạn đặt giá. Nhóm riêng gõ tay chỉ nằm trong sản phẩm này, không lưu vào thư viện.</p>
               ${p.groups.map((g, gi) => groupBox(db, p, g, gi)).join('')}
               ${groupControls(db, p)}
@@ -865,7 +916,7 @@
           </section>`}
         </div>
         <div class="stack">
-          <section class="panel"><div class="panel-h"><h2>Ảnh sản phẩm</h2></div>
+          <section class="panel"><div class="panel-h"><h2>${doll ? 'Ảnh sample' : 'Ảnh sản phẩm'}</h2></div>
             ${p.images.length ? imgSorter(p.images) + '<p class="hint">Ảnh đầu tiên là ảnh bìa: hiện trên thẻ sản phẩm và bong bóng danh mục. Dùng ◀ ▶ để đổi thứ tự, hoặc bấm "Làm ảnh bìa".</p>' : '<p class="muted">Chưa có ảnh. Cửa hàng sẽ hiện ô màu theo danh mục.</p>'}
             <div class="actions" style="margin-top:10px">
               <input id="pimg-files" type="file" accept="image/*" multiple class="sr-only file-in">
@@ -1438,6 +1489,12 @@
           ${f('s-fb', 'Facebook', s.facebook, ' type="url" placeholder="facebook.com/tenshop"')}
           ${f('s-ig', 'Instagram', s.instagram, ' type="url" placeholder="instagram.com/tenshop"')}
         </div>
+        <h2 class="sec-title">Cách bán</h2>
+        <label class="check" style="margin-bottom:12px"><input type="checkbox" id="s-catalog"${P.isCatalog(db) ? ' checked' : ''}>Chế độ catalogue: khách chỉ xem giá, mẫu và nhắn shop để đặt (ẩn giỏ hàng, thanh toán)</label>
+        <div class="form-grid">
+          <div class="field"><label for="s-rate">Tỉ giá cho xưởng doll</label><div class="unit"><input id="s-rate" inputmode="numeric" value="${esc(fmt.num(P.cnyRate(db)))}" autocomplete="off" aria-describedby="err-s-rate"><span>₫/¥</span></div><p class="err" id="err-s-rate"></p></div>
+          <div class="field"><label for="s-dfee">Tiền công cộng vào giá doll</label><div class="unit"><input id="s-dfee" inputmode="numeric" value="${esc(fmt.num(+s.dollFee || 0))}" autocomplete="off"><span>₫</span></div><p class="hint">Cộng vào mỗi dòng giá tư sinh / phí mẫu, không cộng vào phụ phí.</p></div>
+        </div>
         <h2 class="sec-title">Thanh toán · khách chọn trả 100% hoặc đặt cọc</h2>
         <div class="form-grid three">
           <div class="field"><label for="s-th">Mốc giá trị đơn</label><div class="unit"><input id="s-th" inputmode="numeric" value="${esc(fmt.num(s.payThreshold))}" autocomplete="off" aria-describedby="err-s-th"><span>₫</span></div><p class="err" id="err-s-th"></p></div>
@@ -1717,6 +1774,21 @@
       }
       // Sản phẩm
       case 'pcat': ui.pcat = t.dataset.v; render(); return;
+      case 'dl-add': { document.querySelectorAll('#prod-form [data-bind]').forEach(bindDraft); const r = { id: P.uid('dr'), name: '', cny: '' }; ui.prod.doll[t.dataset.dl].push(r); render(); const el = document.getElementById('dl-' + t.dataset.dl + '-n-' + r.id); if (el) el.focus(); return; }
+      case 'dl-rm': { document.querySelectorAll('#prod-form [data-bind]').forEach(bindDraft); ui.prod.doll[t.dataset.dl] = ui.prod.doll[t.dataset.dl].filter(x => x.id !== t.dataset.id); render(); return; }
+      case 'doll-preset': {
+        const pre = P.DOLL_PRESETS.find(x => x.key === t.dataset.k);
+        if (!pre) return;
+        const id = P.uid('sp');
+        P.update(d => {
+          let c = d.categories.find(x => /doll/i.test(x.name));
+          if (!c) { c = { id: 'doll-bong', name: 'Doll bông', ink: 'l', desc: 'Doll bông theo yêu cầu, làm tại xưởng Trung' }; P.act.saveCategory(d, c); }
+          const doll = P.normDoll(pre.doll);
+          P.act.saveProduct(d, { id, catId: c.id, name: pre.name, desc: pre.desc, leadDays: 0, images: [], active: true, groups: [], skus: [], doll, variants: P.dollVariants(d, doll) });
+        });
+        P.ui.toast('Đã thêm xưởng ' + pre.name + '. Thêm ảnh sample là xong.');
+        ui.prod = null; go('sp-' + id); return;
+      }
       case 'v-add': ui.prod.variants.push(newVariant()); render(); { const v = ui.prod.variants[ui.prod.variants.length - 1]; const el = document.getElementById('pv-name-' + v.id); if (el) el.focus(); } return;
       case 'v-rm': if (ui.prod.variants.length > 1) { ui.prod.variants = ui.prod.variants.filter(v => v.id !== t.dataset.id); render(); } return;
       case 'pimg-rm': ui.prod.images.splice(i, 1); render(); return;
@@ -1806,6 +1878,23 @@
     if (!ui.prod || !el.dataset.bind) return;
     const k = el.dataset.k;
     const val = el.value;
+    if (ui.prod.doll && el.dataset.dl) {
+      const row = ui.prod.doll[el.dataset.dl].find(x => x.id === el.dataset.di);
+      if (!row) return;
+      if (k === 'cny') {
+        row.cny = val.trim() === '' ? '' : Math.max(0, +val.replace(',', '.').replace(/[^\d.]/g, '') || 0);
+        const out = document.getElementById('dl-' + el.dataset.dl + '-o-' + row.id);
+        if (out) out.textContent = row.cny === '' ? '–' : (el.dataset.dl === 'extras' ? '+' : '') + fmt.vnd(P.dollVnd(P.load(), row.cny, el.dataset.dl === 'prices'));
+      } else row.name = val;
+      return;
+    }
+    if (ui.prod.doll && k && k.indexOf('d:') === 0) {
+      const f = k.slice(2);
+      if (f === 'tuSinh') ui.prod.doll.tuSinh = el.checked;
+      else if (f === 'groupMin' || f === 'refundAt') ui.prod.doll[f] = parseInt(val.replace(/\D/g, ''), 10) || '';
+      else ui.prod.doll[f] = val;
+      return;
+    }
     if (el.dataset.v) {
       const v = ui.prod.variants.find(x => x.id === el.dataset.v);
       if (!v) return;
@@ -1973,11 +2062,18 @@
     }
     if (el.dataset.bind) {
       bindDraft(el);
+      if (el.dataset.k === 'd:tuSinh') { render(); return; }
       // Định dạng lại số ngay trong ô, không vẽ lại cả trang (để cú bấm "Lưu" kế tiếp không bị mất)
       if (el.dataset.k === 'price' && el.value.trim() !== '') { const n = P.parseNum(el.value); if (n >= 0) el.value = fmt.num(n); }
       return;
     }
     if (el.dataset.actRadio === 'active' && ui.prod) { ui.prod.active = el.value === '1'; return; }
+    if (el.dataset.actRadio === 'kind' && ui.prod) {
+      document.querySelectorAll('#prod-form [data-bind]').forEach(bindDraft);
+      if (el.value === 'doll') { ui.prod._doll = ui.prod._doll || ui.prod.doll; ui.prod.doll = dollDraft(ui.prod._doll); }
+      else { ui.prod._doll = ui.prod.doll; ui.prod.doll = null; }
+      render(); return;
+    }
     if (id === 'fac-select') {
       const v = el.value;
       withOrder((d, o) => P.act.setFactory(d, o, v));
@@ -2176,7 +2272,23 @@
       f.querySelectorAll('[data-bind]').forEach(bindDraft);
       let ok = true;
       setErr('pf-name', ''); setErr('pf-variants', '');
-      if (!p.name.trim()) { setErr('pf-name', 'Nhập tên sản phẩm.'); ok = false; }
+      if (!p.name.trim()) { setErr('pf-name', p.doll ? 'Nhập tên xưởng.' : 'Nhập tên sản phẩm.'); ok = false; }
+      if (p.doll) {
+        const rows = p.doll.prices.filter(x => String(x.name).trim());
+        const bad = p.doll.prices.filter(x => String(x.name).trim() && (x.cny === '' || !(+x.cny > 0)));
+        if (!rows.length) { setErr('pf-variants', 'Cần ít nhất một dòng giá có tên và giá ¥.'); ok = false; }
+        else if (bad.length) { setErr('pf-variants', 'Mỗi dòng giá cần có giá ¥.'); bad.forEach(x => { const el = document.getElementById('dl-prices-c-' + x.id); if (el) el.setAttribute('aria-invalid', 'true'); }); ok = false; }
+        if (!ok) { const first = f.querySelector('[aria-invalid="true"]') || document.getElementById('pf-name'); if (first) first.focus(); return; }
+        const dbNow = P.load();
+        const doll = P.normDoll(p.doll);
+        const clean = { id: p.id, catId: p.catId, name: p.name.trim(), desc: String(p.desc || '').trim(), leadDays: 0, images: p.images, active: !!p.active, groups: [], skus: [], doll, variants: P.dollVariants(dbNow, doll) };
+        const isNew = p._new;
+        P.update(d => P.act.saveProduct(d, clean));
+        ui.prod = null;
+        P.ui.toast(isNew ? 'Đã thêm xưởng ' + clean.name + '.' : 'Đã lưu ' + clean.name + '.');
+        go('san-pham');
+        return;
+      }
       const grouped = p.groups.length > 0;
       if (grouped) {
         const empty = p.groups.filter(g => !g.values.length);
@@ -2209,6 +2321,7 @@
         skus: grouped ? p.skus.map(x => ({ id: x.id, key: x.key, opts: x.opts.slice(), on: !!x.on, price: x.price === '' ? '' : Math.round(+x.price), minQty: Math.max(1, +x.minQty || 1) })) : [],
         variants: grouped ? P.variantsFromSkus(p.skus) : p.variants.map(v => ({ id: v.id, name: String(v.name).trim(), price: Math.round(+v.price), minQty: Math.max(1, +v.minQty || 1) }))
       };
+      clean.doll = null;
       const isNew = p._new;
       P.update(d => P.act.saveProduct(d, clean));
       ui.prod = null;
@@ -2268,8 +2381,10 @@
       if (!(th > 0)) bad.push(['s-th', 'Nhập mốc giá trị đơn, ví dụ 1.000.000.']);
       if (!(dlow > 0 && dlow < 100)) bad.push(['s-dlow', 'Nhập tỷ lệ cọc từ 1 đến 99.']);
       if (!(dhigh > 0 && dhigh < 100)) bad.push(['s-dhigh', 'Nhập tỷ lệ cọc từ 1 đến 99.']);
+      const rate = P.parseNum(val('s-rate'));
+      if (!(rate > 0)) bad.push(['s-rate', 'Nhập tỉ giá, ví dụ 4.000.']);
       if (!P.isCloud && !/^\S+@\S+\.\S+$/.test(email)) bad.push(['s-email', 'Nhập email hợp lệ.']);
-      ['s-name', 's-zalo', 's-th', 's-dlow', 's-dhigh', 's-email'].forEach(id => setErr(id, ''));
+      ['s-name', 's-zalo', 's-th', 's-dlow', 's-dhigh', 's-email', 's-rate'].forEach(id => setErr(id, ''));
       bad.forEach(b => setErr(b[0], b[1]));
       if (bad.length) { document.getElementById(bad[0][0]).focus(); return; }
       P.update(d => Object.assign(d.settings, {
@@ -2277,8 +2392,10 @@
         zalo: P.normPhone(val('s-zalo')), email: val('s-shopmail').trim(), hours: val('s-hours').trim(), address: val('s-address').trim(),
         facebook: val('s-fb').trim(), instagram: val('s-ig').trim(),
         payThreshold: Math.round(th), depositLow: Math.round(dlow), depositHigh: Math.round(dhigh), bankName: val('s-bank').trim(), bankNumber: val('s-acc').trim(), bankHolder: val('s-holder').trim(),
-        adminName: val('s-admin').trim() || name
+        adminName: val('s-admin').trim() || name,
+        catalog: !!(document.getElementById('s-catalog') || {}).checked, cnyRate: Math.round(rate), dollFee: Math.max(0, Math.round(P.parseNum(val('s-dfee')) || 0))
       }, P.isCloud ? {} : { adminEmail: email }));
+      P.update(d => P.resyncDolls(d));
       lastRoute = '';
       done('Đã lưu cài đặt. Cửa hàng đã cập nhật.');
     }

@@ -332,6 +332,44 @@
     return '<span class="ph ' + (cls || '') + '" data-ink="' + esc(c.ink) + '" aria-hidden="true"><span>' + esc((p.name || '?').trim().charAt(0).toUpperCase()) + '</span></span>';
   }
 
+  // ==== Chế độ catalogue và trang xưởng doll ====
+  // Catalogue: khách chỉ xem giá, mẫu; muốn đặt thì nhắn shop. Thiếu cài đặt thì coi như đang bật.
+  const isCatalog = db => db.settings.catalog !== false;
+  const cnyRate = db => +db.settings.cnyRate > 0 ? +db.settings.cnyRate : 4000;
+  // Giá xưởng (¥) ra giá khách thấy (₫): nhân tỉ giá, làm tròn lên nghìn, cộng tiền công (chỉ cộng vào giá chính, không cộng phụ phí)
+  function dollVnd(db, cny, withFee) {
+    const v = Math.ceil((+cny || 0) * cnyRate(db) / 1000) * 1000;
+    return v + (withFee ? Math.max(0, +db.settings.dollFee || 0) : 0);
+  }
+  function normDoll(d) {
+    d = d && typeof d === 'object' ? d : {};
+    const rows = a => (Array.isArray(a) ? a : []).filter(x => x && String(x.name || '').trim()).map(x => ({ id: x.id || uid('dr'), name: String(x.name).trim(), cny: Math.max(0, +x.cny || 0) }));
+    return {
+      cn: String(d.cn || ''), tuSinh: !!d.tuSinh,
+      groupMin: Math.max(0, parseInt(d.groupMin, 10) || 0), refundAt: Math.max(0, parseInt(d.refundAt, 10) || 0),
+      time: String(d.time || ''), bodies: String(d.bodies || ''), yes: String(d.yes || ''), no: String(d.no || ''),
+      prices: rows(d.prices), extras: rows(d.extras)
+    };
+  }
+  // Phân loại (giá ₫) dựng từ bảng giá ¥, để thẻ sản phẩm, tìm kiếm, sắp xếp dùng chung như sản phẩm thường
+  const dollVariants = (db, d) => normDoll(d).prices.map(x => ({ id: x.id, name: x.name, price: dollVnd(db, x.cny, true), minQty: 1 }));
+  // Tỉ giá hoặc tiền công đổi: tính lại giá ₫ của mọi trang xưởng doll
+  function resyncDolls(db) {
+    db.products.forEach(p => { if (p.doll) p.variants = dollVariants(db, p.doll); });
+  }
+  const lines = s => String(s || '').split(/\n+/).map(x => x.replace(/^[\s\-•✓✕x×]+/, '').trim()).filter(Boolean);
+  // Xưởng 绵绻 theo bảng giá chủ shop gửi (11/2026), để thêm nhanh một lần trong admin
+  const DOLL_PRESETS = [{
+    key: 'mienquyen', name: 'Miên Quyển',
+    desc: 'Xưởng doll bông, chủ yếu nhận đoàn nhỏ, đoàn lớn cũng nhận. Giá trong bảng là phí làm mẫu cho mỗi thiết kế.',
+    doll: { cn: '绵绻玩偶工厂', tuSinh: false, groupMin: 50, refundAt: 50, time: 'Làm mẫu và sản xuất khoảng 1,5–2 tháng',
+      bodies: '5cm: thân sao biển\n10cm: thân sao biển, thân thường, thân chân dài, thân cún, búp bê cầu nắng\n15cm: thân thường\n20cm: thân thường, thân mũm mĩm\n30cm: thân ngồi duỗi chân\n40cm: kiểu thú bông Ichiban Kuji\nKhác: doll tròn, thân con vật',
+      yes: 'Phí mẫu đã gồm tai, đuôi và khung xương cơ bản',
+      no: 'Thiết kế phức tạp\nTóc sợi chịu nhiệt phủ cả đầu\nQuá 12 màu cả con\nThiết kế tỉ lệ quá méo\nLông cáo (vải lông dài)',
+      prices: [{ name: '10cm', cny: 128 }, { name: '15cm', cny: 158 }, { name: '10cm thân cún', cny: 158 }, { name: '20cm', cny: 188 }, { name: 'Doll tròn', cny: 138 }, { name: '30cm thân ngồi', cny: 238 }],
+      extras: [{ name: 'Thêm chi tiết (mỗi chi tiết)', cny: 25 }, { name: 'Tóc xù', cny: 40 }] }
+  }];
+
   // ==== Dữ liệu mẫu ====
   function baseCategories() {
     return [
@@ -349,6 +387,7 @@
         'Chọn sản phẩm và phân loại, gửi link file thiết kế, thanh toán là xong. Hàng in xong giao tận tay toàn quốc.',
       zalo: '0900000000', email: 'hello@example.com', address: '', hours: '8:00 – 18:00, Thứ Hai đến Thứ Bảy',
       facebook: '', instagram: '',
+      catalog: true, cnyRate: 4000, dollFee: 0,
       payThreshold: 1000000, depositLow: 50, depositHigh: 70, lastRate: 3650,
       bankName: 'Vietcombank', bankNumber: '0000 000 000', bankHolder: 'PINYA PRINTING',
       adminName: 'Pinya', adminEmail: 'admin@example.com',
@@ -1519,6 +1558,7 @@
     libGroup, groupName, groupOptions, combos, skuKey, rebuildSkus, variantsFromSkus, pickVariant,
     isCloud: CLOUD, init, auth, cust, uploadImage, proofSrc, imageImport, errText, pendingCount,
     syncState: () => syncState, loadError: () => loadError,
+    isCatalog, cnyRate, dollVnd, normDoll, dollVariants, resyncDolls, lines, DOLL_PRESETS,
     act, ui: { toast, copyText, selectText, lightbox, fileToDataUrl }
   };
 })();

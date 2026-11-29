@@ -8,7 +8,7 @@
 
   const MAXQ = 99999;
   const clampQ = (q, min) => Math.min(MAXQ, Math.max(min || 1, q || 0));
-  const ui = { q: '', menu: false, more: {}, sort: 'new', sel: null, confirm: null, trackErr: '', busy: false };
+  const ui = { ask: null, q: '', menu: false, more: {}, sort: 'new', sel: null, confirm: null, trackErr: '', busy: false };
   let lastRoute = '';
   let booted = false;
   const reading = new Set(); // đơn đang gửi yêu cầu "đã đọc", tránh gửi lặp
@@ -108,8 +108,10 @@
     }
 
     P.applyLook(db.settings.look);
+    const cat = P.isCatalog(db);
     let body, title = '';
-    switch (r.view) {
+    if (cat && ['cart', 'file', 'pay'].includes(r.view)) { body = viewNoCart(db); title = 'Đặt hàng'; }
+    else switch (r.view) {
       case 'cat': body = viewCat(db, r.id); title = (P.findCategory(db, r.id) || {}).name; break;
       case 'product': body = viewProduct(db, r.id); title = (P.findProduct(db, r.id) || {}).name; break;
       case 'cart': body = viewCart(db); title = 'Giỏ hàng'; break;
@@ -123,7 +125,7 @@
       case 'all': body = viewAll(db); title = 'Danh mục'; break;
       default: body = viewAbout(db);
     }
-    root.innerHTML = header(db, r) + '<main id="main">' + body + '</main>' + footer(db) + tabBar(db, r);
+    root.innerHTML = header(db, r) + '<main id="main">' + body + '</main>' + footer(db) + tabBar(db, r) + askSheet(db);
     document.title = (title ? title + ' · ' : '') + db.settings.shopName;
     if (keep) restore(keep);
     bindGallery();
@@ -176,7 +178,7 @@
       </nav>
       <div class="sh-tools">
         <a class="search-btn" href="#tim-kiem" aria-label="Tìm sản phẩm"${r.view === 'search' ? ' aria-current="page"' : ''}>${ICON.search}</a>
-        <a class="cart-btn" href="#gio-hang" aria-label="Giỏ hàng${n ? ', ' + n + ' sản phẩm' : ''}"${['cart', 'file', 'pay'].includes(r.view) ? ' aria-current="page"' : ''}>${ICON.bag}${n ? `<span class="count">${n > 99 ? '99+' : n}</span>` : ''}</a>
+        ${P.isCatalog(db) ? `<button class="cart-btn" type="button" data-act="ask" data-what="" aria-label="Nhắn shop">${ICON.chat}</button>` : `<a class="cart-btn" href="#gio-hang" aria-label="Giỏ hàng${n ? ', ' + n + ' sản phẩm' : ''}"${['cart', 'file', 'pay'].includes(r.view) ? ' aria-current="page"' : ''}>${ICON.bag}${n ? `<span class="count">${n > 99 ? '99+' : n}</span>` : ''}</a>`}
         <button class="menu-btn" type="button" data-act="menu" aria-expanded="${!!ui.menu}" aria-controls="sh-menu" aria-label="${ui.menu ? 'Đóng menu' : 'Mở menu'}">${ui.menu ? ICON.close : ICON.menu}</button>
       </div>
     </div>
@@ -198,7 +200,7 @@
         <li><a href="#tim-kiem">Tìm sản phẩm</a></li>
       </ul></div>` : ''}
       <div><h3>Hỗ trợ khách hàng</h3><ul class="foot-list">
-        <li><a href="#theo-doi">Theo dõi đơn</a></li><li><a href="#gio-hang">Giỏ hàng</a></li><li><a href="#lien-he">Liên hệ</a></li>
+        <li><a href="#theo-doi">Theo dõi đơn</a></li>${P.isCatalog(db) ? '' : '<li><a href="#gio-hang">Giỏ hàng</a></li>'}<li><a href="#lien-he">Liên hệ</a></li>
       </ul></div>
       ${P.showSection(db, 'footContact') ? `<div><h3>Liên hệ</h3><ul class="foot-list">
         ${P.normPhone(s.zalo) ? `<li>Zalo: ${esc(fmt.phone(s.zalo))}</li>` : ''}
@@ -217,6 +219,7 @@
 
   // Thẻ sản phẩm kiểu Tiệm Dứa: khung trắng bo tròn, ảnh 4:5, nhãn số lượng tối thiểu, nút "+" màu nhấn.
   function pcard(db, p, i) {
+    if (p.doll) return dollCard(db, p, i);
     const pr = P.priceRange(p);
     const min = minOf(p);
     const c = P.findCategory(db, p.catId);
@@ -224,7 +227,17 @@
       <span class="pc-img">${P.thumb(db, p, 'pimg')}${c ? `<span class="pc-cat">${esc(c.name)}</span>` : ''}</span>
       <span class="pc-body"><h3>${esc(p.name)}</h3>
         <span class="pc-moq">Từ ${fmt.num(min)} cái</span>
-        <span class="pc-price">${pr.min !== pr.max ? '<small>từ</small>' : ''}<b>${fmt.vnd(pr.min)}</b><span class="pc-plus" aria-hidden="true">+</span></span></span></a>`;
+        <span class="pc-price">${pr.min !== pr.max ? '<small>từ</small>' : ''}<b>${fmt.vnd(pr.min)}</b>${P.isCatalog(db) ? '' : '<span class="pc-plus" aria-hidden="true">+</span>'}</span></span></a>`;
+  }
+  // Thẻ xưởng doll: tên Việt + tên Trung, nhận/không nhận tư sinh, đoàn từ bao nhiêu, giá thấp nhất
+  function dollCard(db, p, i) {
+    const d = P.normDoll(p.doll);
+    const pr = P.priceRange(p);
+    return `<a class="pcard dcard" href="#sp-${esc(p.id)}"${i != null ? ` style="--i:${Math.min(i, 11)}"` : ''}>
+      <span class="pc-img">${P.thumb(db, p, 'pimg')}</span>
+      <span class="pc-body"><h3>${esc(p.name)}</h3>${d.cn ? `<span class="dc-cn" lang="zh-Hans">${esc(d.cn)}</span>` : ''}
+        <span class="dc-tags">${d.tuSinh ? '<span class="dtag yes">Nhận tư sinh</span>' : '<span class="dtag no">Tạm không nhận tư sinh</span>'}${d.groupMin ? `<span class="dtag">Đoàn từ ${fmt.num(d.groupMin)} con</span>` : ''}</span>
+        ${p.variants.length ? `<span class="pc-price"><small>${d.tuSinh ? 'Tư sinh từ' : 'Phí mẫu từ'}</small><b>${fmt.vnd(pr.min)}</b></span>` : ''}</span></a>`;
   }
 
   // Ảnh cho bong bóng danh mục: ảnh bìa (ảnh đầu tiên) của sản phẩm đầu tiên có ảnh trong danh mục.
@@ -322,6 +335,12 @@
     if (['product', 'cart', 'file', 'pay'].includes(r.view)) return '';
     const n = P.cartLines(db).length;
     const tab = (href, label, icon, on, extra) => `<a href="${href}"${on ? ' aria-current="page"' : ''}>${icon}<span>${label}</span>${extra || ''}</a>`;
+    if (P.isCatalog(db)) return `<nav class="tabbar" aria-label="Điều hướng nhanh">
+      ${tab('#gioi-thieu', 'Trang chủ', ICON.home, r.view === 'about')}
+      ${tab('#danh-muc', 'Danh mục', ICON.grid, ['all', 'cat', 'search'].includes(r.view))}
+      ${tab('#theo-doi', 'Tra đơn', ICON.track, ['track', 'order', 'done'].includes(r.view))}
+      <button type="button" data-act="ask" data-what="">${ICON.chat}<span>Nhắn shop</span></button>
+    </nav>`;
     return `<nav class="tabbar" aria-label="Điều hướng nhanh">
       ${tab('#gioi-thieu', 'Trang chủ', ICON.home, r.view === 'about')}
       ${tab('#danh-muc', 'Danh mục', ICON.grid, ['all', 'cat', 'search'].includes(r.view))}
@@ -387,6 +406,8 @@
   function viewProduct(db, id) {
     const p = P.findProduct(db, id);
     if (!p || !p.active) return notFound('Sản phẩm không còn bán', 'Sản phẩm có thể đã được ẩn hoặc gỡ bỏ.');
+    if (p.doll) return viewDoll(db, p);
+    const cat = P.isCatalog(db);
     const c = P.findCategory(db, p.catId);
     if (!ui.sel || ui.sel.pid !== p.id) {
       const v0 = p.variants[0];
@@ -428,18 +449,23 @@
           ${v && !grouped ? `<div class="pd-opt"><p class="lbl">1. Chọn loại <b>${esc(v.name)}</b></p>
             <div class="vchips" role="group" aria-label="Chọn phân loại">${p.variants.map(x =>
               `<button type="button" class="vchip" data-act="variant" data-id="${esc(x.id)}" aria-pressed="${x.id === v.id}">${esc(x.name)}<small>${fmt.vnd(x.price)}${(+x.minQty || 1) > 1 ? ' · từ ' + fmt.num(x.minQty) : ''}</small></button>`).join('')}</div></div>` : ''}
-          ${v ? `<div class="qty-card"><div class="qty-row"><div><span class="lbl" id="q-lbl">Số lượng in</span><small class="hint">Tối thiểu ${fmt.num(min)} cái</small></div>
+          ${v && cat ? `<div class="pbtns one"><button class="btn btn-cta" type="button" data-act="ask" data-what="${esc(p.name + (vname ? ' (' + vname + ')' : ''))}">${ICON.chat}Nhắn shop đặt in</button></div>` : ''}
+          ${v && !cat ? `<div class="qty-card"><div class="qty-row"><div><span class="lbl" id="q-lbl">Số lượng in</span><small class="hint">Tối thiểu ${fmt.num(min)} cái</small></div>
             <div class="qty"><button type="button" data-act="qty-" aria-label="Giảm số lượng">−</button><input id="pq" inputmode="numeric" autocomplete="off" value="${ui.sel.qty}" aria-labelledby="q-lbl"><button type="button" data-act="qty+" aria-label="Tăng số lượng">+</button></div></div>
             <div class="qty-sum" id="pq-total" aria-live="polite"><span>${fmt.num(ui.sel.qty)} cái × ${fmt.vnd(v.price)}</span><b>${fmt.vnd(total)}</b></div></div>
           <div class="pbtns"><button class="btn btn-ghost" type="button" data-act="add">${ICON.bag}Thêm vào giỏ</button><button class="btn btn-cta" type="button" data-act="buy">Mua ngay &amp; Gửi file</button></div>` : ''}
           ${p.desc ? `<section class="pd-box"><h2>Mô tả</h2><p class="pdesc">${esc(p.desc)}</p></section>` : ''}
-          ${P.showSection(db, 'pnotes') ? `<ul class="pnotes">
+          ${P.showSection(db, 'pnotes') ? (cat ? `<ul class="pnotes">
+            <li>Giá mỗi cái. Gửi file thiết kế qua tin nhắn, shop kiểm tra và báo giá chốt.</li>
+          </ul>` : `<ul class="pnotes">
             <li>Bạn gửi file thiết kế qua link Google Drive ở bước đặt hàng</li>
             <li>${esc(payRule(db.settings))}</li>
-          </ul>` : ''}
+          </ul>`) : ''}
         </div>
       </div></div>
-      ${v ? `<div class="float-bar" role="region" aria-label="Đặt nhanh"><div class="fb-sum"><b id="pq-total2">${fmt.vnd(total)}</b><small>${fmt.num(ui.sel.qty)} · ${esc(vname)}</small></div>
+      ${v && cat ? `<div class="float-bar" role="region" aria-label="Nhắn shop"><div class="fb-sum"><b>${fmt.vnd(v.price)}</b><small>${esc(vname)}</small></div>
+        <button class="btn btn-cta" type="button" data-act="ask" data-what="${esc(p.name + (vname ? ' (' + vname + ')' : ''))}">Nhắn shop</button></div>` : ''}
+      ${v && !cat ? `<div class="float-bar" role="region" aria-label="Đặt nhanh"><div class="fb-sum"><b id="pq-total2">${fmt.vnd(total)}</b><small>${fmt.num(ui.sel.qty)} · ${esc(vname)}</small></div>
         <button class="fb-cart" type="button" data-act="add" aria-label="Thêm vào giỏ">${ICON.bag}</button><button class="btn btn-cta" type="button" data-act="buy">Mua ngay &amp; Gửi file</button></div>` : ''}`;
   }
 
@@ -748,7 +774,7 @@
       ${open ? timeline(o) : ''}
       ${!s.off && m.remaining > 0 ? `<div class="oc-due"><span>${o.paid1 ? 'Còn lại khi nhận hàng' : 'Cần thanh toán'}</span><b>${fmt.vnd(o.paid1 ? m.remaining : m.first)}</b></div>` : ''}
       <div class="oc-acts"><a class="btn btn-ghost btn-sm" href="#don-${esc(o.id)}">Xem chi tiết</a>
-        ${again ? `<button class="btn btn-soft btn-sm" type="button" data-act="reorder" data-id="${esc(o.id)}">↻ Đặt lại với cùng file cũ</button>` : `<a class="btn btn-soft btn-sm" href="#don-${esc(o.id)}" data-chat="1">Nhắn shop</a>`}</div>
+        ${again && !P.isCatalog(db) ? `<button class="btn btn-soft btn-sm" type="button" data-act="reorder" data-id="${esc(o.id)}">↻ Đặt lại với cùng file cũ</button>` : `<a class="btn btn-soft btn-sm" href="#don-${esc(o.id)}" data-chat="1">Nhắn shop</a>`}</div>
     </article>`;
   }
 
@@ -898,6 +924,86 @@
       </div></div>`;
   }
 
+  // ==== Trang xưởng doll ====
+  // Album sample, bảng giá tư sinh (hoặc phí làm mẫu khi xưởng không nhận tư sinh), phụ phí, kiểu thân, nhận/không nhận, nút nhắn shop.
+  function viewDoll(db, p) {
+    const d = P.normDoll(p.doll);
+    const c = P.findCategory(db, p.catId);
+    if (!ui.sel || ui.sel.pid !== p.id) ui.sel = { pid: p.id, vid: null, qty: 1, img: 0 };
+    const imgs = p.images || [];
+    if (ui.sel.img >= imgs.length) ui.sel.img = 0;
+    const slides = imgs.length
+      ? imgs.map((src, i) => `<figure class="slide"><img src="${esc(src)}" alt="Sample ${esc(p.name)}, ảnh ${i + 1}"${i ? ' loading="lazy"' : ''}></figure>`).join('')
+      : `<figure class="slide">${P.thumb(db, p, 'main')}</figure>`;
+    const bodies = String(d.bodies || '').split(/\n+/).map(x => x.trim()).filter(Boolean).map(x => {
+      const k = x.indexOf(':');
+      return k > 0 ? `<li><b>${esc(x.slice(0, k).trim())}</b>${esc(x.slice(k + 1).trim())}</li>` : `<li>${esc(x)}</li>`;
+    }).join('');
+    const yes = P.lines(d.yes), no = P.lines(d.no);
+    const what = 'xưởng ' + p.name + (d.cn ? ' (' + d.cn + ')' : '');
+    return `<div class="wrap page pd-page doll-page">
+      <nav class="crumbs pd-crumbs" aria-label="Đường dẫn"><a href="#gioi-thieu">Trang chủ</a><span>/</span>
+        ${c ? `<a href="#dm-${esc(c.id)}">${esc(c.name)}</a><span>/</span>` : ''}<span aria-current="page">${esc(p.name)}</span></nav>
+      <div class="pdetail">
+        <div class="pgal">
+          <div class="gal-track" id="gal" tabindex="0" aria-label="Ảnh sample, vuốt ngang để xem">${slides}</div>
+          ${imgs.length > 1 ? `<span class="gal-n" id="gal-n" aria-hidden="true">${ui.sel.img + 1}/${imgs.length}</span>
+            <button type="button" class="gal-arrow prev round-btn" data-act="gal" data-d="-1" aria-label="Ảnh trước">${ICON.left}</button>
+            <button type="button" class="gal-arrow next round-btn" data-act="gal" data-d="1" aria-label="Ảnh sau">${ICON.right}</button>
+            <div class="thumbs">${imgs.map((src, i) => `<button type="button" data-act="img" data-i="${i}" aria-pressed="${i === ui.sel.img}" aria-label="Xem ảnh ${i + 1}"><img src="${esc(src)}" alt=""></button>`).join('')}</div>` : ''}
+        </div>
+        <div class="pinfo">
+          <div class="pd-head">${P.catTag(db, p.catId)}<h1>${esc(p.name)}</h1>${d.cn ? `<p class="dc-cn" lang="zh-Hans">${esc(d.cn)}</p>` : ''}</div>
+          <div class="dc-tags">${d.tuSinh ? '<span class="dtag yes">Nhận tư sinh</span>' : '<span class="dtag no">Tạm không nhận tư sinh</span>'}${d.groupMin ? `<span class="dtag">Đoàn từ ${fmt.num(d.groupMin)} con</span>` : ''}${d.refundAt ? `<span class="dtag lemon">Đủ ${fmt.num(d.refundAt)} con hoàn phí mẫu</span>` : ''}</div>
+          <p class="dnote ${d.tuSinh ? 'yes' : 'no'}">${d.tuSinh
+            ? `Xưởng nhận làm 1 con lẻ.${d.groupMin ? ` Đặt theo đoàn từ ${fmt.num(d.groupMin)} con thì nhắn shop để có giá đoàn.` : ''}`
+            : `Xưởng tạm không nhận làm 1 con lẻ.${d.groupMin ? ` Nhận đoàn từ ${fmt.num(d.groupMin)} con,` : ''} nhắn shop để báo giá đoàn.`}</p>
+          ${d.prices.length ? `<section class="pd-box"><h2>${d.tuSinh ? 'Giá tư sinh (1 con)' : 'Phí làm mẫu khi mở đoàn'}</h2>
+            <table class="dprice"><tbody>${d.prices.map(x => `<tr><td>${esc(x.name)}</td><td>${fmt.vnd(P.dollVnd(db, x.cny, true))}</td></tr>`).join('')}</tbody></table>
+            ${d.extras.length ? `<h3>Phụ phí</h3><table class="dprice"><tbody>${d.extras.map(x => `<tr><td>${esc(x.name)}</td><td>+${fmt.vnd(P.dollVnd(db, x.cny))}</td></tr>`).join('')}</tbody></table>` : ''}
+            <p class="dgroup">Giá đoàn: nhắn shop báo giá, tuỳ số lượng.</p></section>` : `<p class="muted">Xưởng đang cập nhật giá, nhắn shop để hỏi.</p>`}
+          <div class="pbtns one"><button class="btn btn-cta" type="button" data-act="ask" data-what="${esc(what)}">${ICON.chat}Nhắn shop đặt xưởng này</button></div>
+          ${bodies ? `<section class="pd-box"><h2>Kiểu thân xưởng làm</h2><ul class="dbodies">${bodies}</ul></section>` : ''}
+          ${yes.length || no.length ? `<section class="pd-box"><h2>Nhận và không nhận</h2><ul class="drules">
+            ${yes.map(x => `<li class="y"><span aria-label="Nhận">✓</span>${esc(x)}</li>`).join('')}${no.map(x => `<li class="n"><span aria-label="Không nhận">✕</span>${esc(x)}</li>`).join('')}</ul></section>` : ''}
+          ${d.time ? `<div class="pd-facts"><div class="fact-t mint">${ICON.clock}<div><small>Thời gian dự kiến</small><b>${esc(d.time)}</b></div></div></div>` : ''}
+          ${p.desc ? `<section class="pd-box"><h2>Ghi chú</h2><p class="pdesc">${esc(p.desc)}</p></section>` : ''}
+        </div>
+      </div></div>
+      <div class="float-bar" role="region" aria-label="Nhắn shop"><div class="fb-sum"><b>${esc(p.name)}</b><small>${d.tuSinh ? 'Nhận tư sinh' : 'Nhận đoàn'}</small></div>
+        <button class="btn btn-cta" type="button" data-act="ask" data-what="${esc(what)}">Nhắn shop</button></div>`;
+  }
+
+  // Chế độ catalogue: giỏ hàng và thanh toán đã tắt
+  function viewNoCart(db) {
+    return `<div class="wrap page"><div class="panel empty"><h3>Shop nhận đặt qua tin nhắn</h3><p>Chọn mẫu bạn thích, rồi nhắn shop qua Zalo, Messenger hoặc Instagram để được báo giá.</p>
+      <div class="actions" style="justify-content:center"><button class="btn btn-cta btn-sm" type="button" data-act="ask" data-what="">Nhắn shop</button><a class="btn btn-ghost btn-sm" href="#danh-muc">Xem sản phẩm</a></div></div></div>`;
+  }
+
+  // Bảng "Nhắn shop qua": tin nhắn soạn sẵn để chép, và các kênh lấy từ Cài đặt
+  const handle = (u, host) => { const m = String(u || '').match(new RegExp(host + '\\.com\\/([A-Za-z0-9._-]+)', 'i')); return m && !/^(profile\.php|people|pages)$/i.test(m[1]) ? m[1] : ''; };
+  function askChannels(db) {
+    const s = db.settings, out = [];
+    const z = P.normPhone(s.zalo);
+    if (z) out.push(['zalo', 'Zalo', fmt.phone(z), 'https://zalo.me/' + z]);
+    if (s.facebook) { const h = handle(s.facebook, 'facebook'); out.push(['fb', 'Messenger', h ? 'm.me/' + h : 'Trang Facebook của shop', h ? 'https://m.me/' + h : safeUrl(s.facebook)]); }
+    if (s.instagram) { const h = handle(s.instagram, 'instagram'); out.push(['ig', 'Instagram', h ? '@' + h : 'Instagram của shop', h ? 'https://ig.me/m/' + h : safeUrl(s.instagram)]); }
+    return out;
+  }
+  function askSheet(db) {
+    if (ui.ask == null) return '';
+    const msg = ui.ask ? `Chào shop, mình muốn hỏi về ${ui.ask}. Mình cần: size …, số lượng …, gửi kèm hình.` : 'Chào shop, mình muốn hỏi về …';
+    const ch = askChannels(db);
+    return `<div class="ask-bg" data-act="ask-close"></div>
+      <div class="ask-sheet" role="dialog" aria-modal="true" aria-labelledby="ask-t">
+        <div class="ask-h"><h2 id="ask-t">Nhắn shop qua</h2><button class="round-btn" type="button" data-act="ask-close" aria-label="Đóng">${ICON.close}</button></div>
+        <p class="muted">Chép tin nhắn soạn sẵn, rồi chọn nơi nhắn và dán vào khung chat.</p>
+        <div class="ask-msg"><p id="ask-msg">${esc(msg)}</p><button class="btn btn-soft btn-sm" type="button" data-copy-value="${esc(msg)}" data-copy-target="ask-msg">Chép tin nhắn</button></div>
+        ${ch.length ? `<div class="ask-ch">${ch.map(([k, n, sub, href]) => `<a class="ask-row" data-ch="${k}" href="${esc(href)}" target="_blank" rel="noopener"><i>${k === 'zalo' ? 'Zalo' : k === 'fb' ? 'M' : 'IG'}</i><span><b>${n}</b><small>${esc(sub)}</small></span></a>`).join('')}</div>`
+          : '<p class="muted">Shop chưa điền kênh liên hệ.</p>'}
+      </div>`;
+  }
+
   // ==== Liên hệ ====
   function viewContact(db) {
     const s = db.settings;
@@ -990,6 +1096,8 @@
         render(); return;
       }
       case 'menu': ui.menu = !ui.menu; render(); return;
+      case 'ask': ui.ask = t.dataset.what || ''; ui.menu = false; render(); { const b = root.querySelector('.ask-sheet [data-copy-value]'); if (b) b.focus(); } return;
+      case 'ask-close': ui.ask = null; render(); return;
       case 'code-retry': ui.codeErr = ''; render(); return;
       case 'find-clear': {
         ui.q = ''; hideDrop();
@@ -1102,7 +1210,7 @@
   root.addEventListener('focusin', e => { if (e.target.id === 'find-q' && ui.q && route().view !== 'search') showDrop(P.load()); });
 
   root.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { hideDrop(); if (ui.menu) { ui.menu = false; render(); } }
+    if (e.key === 'Escape') { hideDrop(); if (ui.ask != null) { ui.ask = null; render(); } else if (ui.menu) { ui.menu = false; render(); } }
     if (e.target.id === 'chat-input' && e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       document.getElementById('chat-form').requestSubmit();
@@ -1222,6 +1330,7 @@
   window.addEventListener('scroll', () => { seenY[curHash] = window.scrollY; }, { passive: true });
   window.addEventListener('popstate', () => { popped = true; });
   window.addEventListener('hashchange', () => {
+    ui.ask = null;
     ui.confirm = null;
     ui.menu = false;
     curHash = location.hash;

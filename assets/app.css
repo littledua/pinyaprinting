@@ -595,3 +595,7 @@ body{font-family:var(--font-body)}
 .quick-tbl td{vertical-align:middle}
 .quick-tbl .it-line{display:block}
 .login{background:linear-gradient(150deg,var(--sky-soft),var(--sheet) 45%,var(--pop-soft))}
+
+/* Trang xưởng doll trong trình sửa sản phẩm: dòng giá ¥ và giá khách thấy */
+.drow .lbl-s{display:block;font-size:.8rem;font-weight:700;color:var(--ink-soft);margin-bottom:6px}
+.drow .d-out{display:block;padding:10px 0;font-variant-numeric:tabular-nums;color:var(--price);white-space:nowrap}
