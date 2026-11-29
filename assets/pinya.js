@@ -347,7 +347,7 @@
     return {
       cn: String(d.cn || ''), tuSinh: !!d.tuSinh,
       groupMin: Math.max(0, parseInt(d.groupMin, 10) || 0), refundAt: Math.max(0, parseInt(d.refundAt, 10) || 0),
-      time: String(d.time || ''), bodies: String(d.bodies || ''), yes: String(d.yes || ''), no: String(d.no || ''),
+      time: String(d.time || ''), bodies: String(d.bodies || ''), yes: String(d.yes || ''), no: String(d.no || ''), notes: String(d.notes || ''),
       prices: rows(d.prices), extras: rows(d.extras)
     };
   }
@@ -368,6 +368,16 @@
       no: 'Thiết kế phức tạp\nTóc sợi chịu nhiệt phủ cả đầu\nQuá 12 màu cả con\nThiết kế tỉ lệ quá méo\nLông cáo (vải lông dài)',
       prices: [{ name: '10cm', cny: 128 }, { name: '15cm', cny: 158 }, { name: '10cm thân cún', cny: 158 }, { name: '20cm', cny: 188 }, { name: 'Doll tròn', cny: 138 }, { name: '30cm thân ngồi', cny: 238 }],
       extras: [{ name: 'Thêm chi tiết (mỗi chi tiết)', cny: 25 }, { name: 'Tóc xù', cny: 40 }] }
+  }, {
+    key: 'gaukeodeo', name: 'Gấu Kẹo Dẻo',
+    desc: 'Giá trong bảng là giá làm 1 con tư sinh. Đặt theo đoàn thì nhắn shop để có giá mẫu đoàn.',
+    doll: { cn: '软糖熊玩偶定制', tuSinh: true, groupMin: 0, refundAt: 0, time: '',
+      bodies: '10–15cm: thân sao biển, thân thường\n20cm: thân ngồi, thân thường\n30cm: thân ngồi, thân thường',
+      yes: 'Nhận làm 1 con lẻ (tư sinh)\nNhận mở đoàn',
+      no: '',
+      notes: 'Phí ship và các phụ phí khác tính riêng',
+      prices: [{ name: '10–15cm thân sao biển / thân thường', cny: 175 }, { name: '20cm thân ngồi / thân thường', cny: 185 }, { name: '30cm thân ngồi / thân thường', cny: 258 }],
+      extras: [{ name: 'Chân dài', cny: 70 }] }
   }];
 
   // ==== Dữ liệu mẫu ====

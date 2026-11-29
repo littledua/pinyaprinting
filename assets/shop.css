@@ -497,3 +497,5 @@ h1,h2,h3{font-family:var(--font-display)}
 .ask-row b{display:block}
 .ask-row small{color:var(--ink-soft)}
 .doll-page .pd-facts{grid-template-columns:1fr}
+.dnotes{margin:0;padding-left:1.1em;display:grid;gap:6px;font-size:.94rem}
+.dnotes li::marker{color:var(--sky)}

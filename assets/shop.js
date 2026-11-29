@@ -939,7 +939,7 @@
       const k = x.indexOf(':');
       return k > 0 ? `<li><b>${esc(x.slice(0, k).trim())}</b>${esc(x.slice(k + 1).trim())}</li>` : `<li>${esc(x)}</li>`;
     }).join('');
-    const yes = P.lines(d.yes), no = P.lines(d.no);
+    const yes = P.lines(d.yes), no = P.lines(d.no), notes = P.lines(d.notes);
     const what = 'xưởng ' + p.name + (d.cn ? ' (' + d.cn + ')' : '');
     return `<div class="wrap page pd-page doll-page">
       <nav class="crumbs pd-crumbs" aria-label="Đường dẫn"><a href="#gioi-thieu">Trang chủ</a><span>/</span>
@@ -966,6 +966,7 @@
           ${bodies ? `<section class="pd-box"><h2>Kiểu thân xưởng làm</h2><ul class="dbodies">${bodies}</ul></section>` : ''}
           ${yes.length || no.length ? `<section class="pd-box"><h2>Nhận và không nhận</h2><ul class="drules">
             ${yes.map(x => `<li class="y"><span aria-label="Nhận">✓</span>${esc(x)}</li>`).join('')}${no.map(x => `<li class="n"><span aria-label="Không nhận">✕</span>${esc(x)}</li>`).join('')}</ul></section>` : ''}
+          ${notes.length ? `<section class="pd-box"><h2>Lưu ý của xưởng</h2><ul class="dnotes">${notes.map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>` : ''}
           ${d.time ? `<div class="pd-facts"><div class="fact-t mint">${ICON.clock}<div><small>Thời gian dự kiến</small><b>${esc(d.time)}</b></div></div></div>` : ''}
           ${p.desc ? `<section class="pd-box"><h2>Ghi chú</h2><p class="pdesc">${esc(p.desc)}</p></section>` : ''}
         </div>

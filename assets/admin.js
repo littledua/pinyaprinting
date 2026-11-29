@@ -851,13 +851,14 @@
         <div class="vrows">${dollRows(db, p, 'extras', 'Phụ phí', false)}</div>
         <div class="actions" style="margin-top:12px"><button class="btn btn-quiet btn-sm" type="button" data-act="dl-add" data-dl="extras">+ Thêm phụ phí</button></div>
       </section>
-      <section class="panel"><div class="panel-h"><h2>Kiểu thân, nhận và không nhận</h2></div>
+      <section class="panel"><div class="panel-h"><h2>Kiểu thân, nhận/không nhận, lưu ý</h2></div>
         <div class="form-grid">
           <div class="field full"><label for="dd-bodies">Kiểu thân xưởng làm</label><textarea id="dd-bodies" ${b} data-k="d:bodies" rows="5" placeholder="Mỗi dòng một size. VD:
 10cm: thân thường, thân cún
 20cm: thân thường, mũm mĩm">${esc(d.bodies)}</textarea></div>
           <div class="field"><label for="dd-yes">Nhận / có</label><textarea id="dd-yes" ${b} data-k="d:yes" rows="4" placeholder="Mỗi dòng một ý">${esc(d.yes)}</textarea></div>
           <div class="field"><label for="dd-no">Không nhận</label><textarea id="dd-no" ${b} data-k="d:no" rows="4" placeholder="Mỗi dòng một ý">${esc(d.no)}</textarea></div>
+          <div class="field full"><label for="dd-notes">Lưu ý của xưởng</label><textarea id="dd-notes" ${b} data-k="d:notes" rows="5" placeholder="Mỗi dòng một ý. VD: Màu vải có thể lệch nhẹ so với ảnh">${esc(d.notes)}</textarea><p class="hint">Lệch màu, phí sửa, hoàn tiền theo giai đoạn, rủi ro vận chuyển… Khách đọc trước khi nhắn.</p></div>
         </div>
         <p class="hint">Liên hệ WeChat và ghi chú riêng của xưởng để ở trang <a href="#xuong">Xưởng</a>, khách không thấy.</p>
       </section>`;
