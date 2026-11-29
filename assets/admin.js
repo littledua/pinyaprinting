@@ -646,6 +646,30 @@
   }
 
   // ==== Sản phẩm ====
+  // Thêm một xưởng doll nhập sẵn: trang xưởng cho khách (danh mục Doll bông) và thẻ xưởng riêng có liên hệ. Trả về mã trang xưởng.
+  function addDollPreset(d, pre) {
+    let c = d.categories.find(x => /doll/i.test(x.name));
+    if (!c) { c = { id: 'doll-bong', name: 'Doll bông', ink: 'l', desc: 'Doll bông theo yêu cầu, làm tại xưởng Trung' }; P.act.saveCategory(d, c); }
+    let p = d.products.find(x => x.doll && x.doll.cn === pre.doll.cn);
+    if (!p) {
+      const doll = P.normDoll(pre.doll);
+      p = { id: P.uid('sp'), catId: c.id, name: pre.name, desc: pre.desc, leadDays: 0, images: [], active: true, groups: [], skus: [], doll, variants: P.dollVariants(d, doll) };
+      P.act.saveProduct(d, p);
+    }
+    if (!d.factories.some(f => f.cn === pre.doll.cn)) d.factories.push({ id: P.uid('x'), name: pre.name, cn: pre.doll.cn, city: 'Khác', cats: [c.id], contact: pre.contact || '', rating: 4, note: pre.fnote || '' });
+    return p.id;
+  }
+  // Lần đầu mở admin sau khi có xưởng nhập sẵn mới: tự thêm, mỗi xưởng một lần (xoá đi rồi thì không tự thêm lại)
+  let dollAuto = false;
+  function autoDollPresets() {
+    if (dollAuto) return;
+    dollAuto = true;
+    const done = (P.load().settings.dollPresetsDone || []).slice();
+    const todo = P.DOLL_PRESETS.filter(x => !done.includes(x.key));
+    if (!todo.length) return;
+    P.update(d => { todo.forEach(pre => addDollPreset(d, pre)); d.settings.dollPresetsDone = done.concat(todo.map(x => x.key)); });
+    setTimeout(() => P.ui.toast('Đã thêm ' + todo.length + ' xưởng doll: ' + todo.map(x => x.name).join(', ') + '. Vào Sản phẩm để thêm ảnh sample.'), 300);
+  }
   const hasDollPage = (db, x) => db.products.some(p => p.doll && p.doll.cn === x.doll.cn);
   const hasFactory = (db, x) => db.factories.some(f => f.cn === x.doll.cn);
   function viewProducts(db) {
@@ -1783,16 +1807,8 @@
         const pre = P.DOLL_PRESETS.find(x => x.key === t.dataset.k);
         if (!pre) return;
         const had = hasDollPage(P.load(), pre);
-        let id = P.uid('sp');
-        P.update(d => {
-          let c = d.categories.find(x => /doll/i.test(x.name));
-          if (!c) { c = { id: 'doll-bong', name: 'Doll bông', ink: 'l', desc: 'Doll bông theo yêu cầu, làm tại xưởng Trung' }; P.act.saveCategory(d, c); }
-          if (!hasDollPage(d, pre)) {
-            const doll = P.normDoll(pre.doll);
-            P.act.saveProduct(d, { id, catId: c.id, name: pre.name, desc: pre.desc, leadDays: 0, images: [], active: true, groups: [], skus: [], doll, variants: P.dollVariants(d, doll) });
-          } else id = d.products.find(p => p.doll && p.doll.cn === pre.doll.cn).id;
-          if (!hasFactory(d, pre)) d.factories.push({ id: P.uid('x'), name: pre.name, cn: pre.doll.cn, city: 'Khác', cats: [c.id], contact: pre.contact || '', rating: 4, note: pre.fnote || '' });
-        });
+        let id = '';
+        P.update(d => { id = addDollPreset(d, pre); });
         P.ui.toast(had ? 'Đã thêm thẻ xưởng ' + pre.name + ' vào trang Xưởng.' : 'Đã thêm xưởng ' + pre.name + '. Thêm ảnh sample là xong.');
         ui.prod = null; if (had) render(); else go('sp-' + id); return;
       }
@@ -2242,12 +2258,14 @@
         P.auth.signIn(email, val('al-pass')).then(r => {
           if (!r.ok) { render(); setErr('al-pass', r.error); const el = document.getElementById('al-email'); if (el) el.value = email; return; }
           lastRoute = '';
+          autoDollPresets();
           render();
         });
         return;
       }
       if (email !== String(s.adminEmail).toLowerCase() || val('al-pass') !== DEMO_PASS) { setErr('al-pass', 'Email hoặc mật khẩu chưa đúng.'); return; }
       P.setSession(ROLE, { email });
+      autoDollPresets();
       lastRoute = '';
       render();
       return;
@@ -2425,5 +2443,5 @@
     const el = document.getElementById('sync-state');
     if (el) { el.textContent = SYNC_TEXT[e.detail] || ''; el.dataset.s = e.detail; }
   });
-  P.init('admin').then(() => { booted = true; render(); });
+  P.init('admin').then(() => { booted = true; if (P.getSession(ROLE)) autoDollPresets(); render(); });
 })();
