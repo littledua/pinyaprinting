@@ -369,7 +369,7 @@
       prices: [{ name: '10cm', cny: 128 }, { name: '15cm', cny: 158 }, { name: '10cm thân cún', cny: 158 }, { name: '20cm', cny: 188 }, { name: 'Doll tròn', cny: 138 }, { name: '30cm thân ngồi', cny: 238 }],
       extras: [{ name: 'Thêm chi tiết (mỗi chi tiết)', cny: 25 }, { name: 'Tóc xù', cny: 40 }] }
   }, {
-    key: 'gaukeodeo', name: 'Gấu Kẹo Dẻo', contact: 'WeChat: txwocp', fnote: 'Mẫu đoàn (cần bằng chứng mở đoàn): 10–15cm 75¥, 20cm 95¥, 30cm 158¥, chân dài +80¥. Chưa hỏi thời gian làm và đoàn tối thiểu.',
+    key: 'gaukeodeo', name: 'Gấu Kẹo Dẻo', contact: 'WeChat: txwocp · Xiaohongshu: https://xhslink.cn/m/2ct0cqr4OQ7', fnote: 'Mẫu đoàn (cần bằng chứng mở đoàn): 10–15cm 75¥, 20cm 95¥, 30cm 158¥, chân dài +80¥. Chưa hỏi thời gian làm và đoàn tối thiểu.',
     desc: 'Giá trong bảng là giá làm 1 con tư sinh. Đặt theo đoàn thì nhắn shop để có giá mẫu đoàn.',
     doll: { cn: '软糖熊玩偶定制', tuSinh: true, groupMin: 0, refundAt: 0, time: '',
       bodies: '10–15cm: thân sao biển, thân thường\n20cm: thân ngồi, thân thường\n30cm: thân ngồi, thân thường',
