@@ -1,0 +1,8 @@
+// Cloudflare (Workers): web tĩnh, không cần build thật. Lệnh build chỉ chép đúng các file của web
+// vào thư mục dist rồi Cloudflare đưa dist lên. Ghi chú nội bộ, Supabase, .git không lên web.
+{
+  "name": "pinya",
+  "compatibility_date": "2026-11-01",
+  "build": { "command": "rm -rf dist && mkdir dist && cp -r index.html admin.html assets pearly dist/" },
+  "assets": { "directory": "./dist" }
+}
