@@ -646,6 +646,8 @@
   }
 
   // ==== Sản phẩm ====
+  const hasDollPage = (db, x) => db.products.some(p => p.doll && p.doll.cn === x.doll.cn);
+  const hasFactory = (db, x) => db.factories.some(f => f.cn === x.doll.cn);
   function viewProducts(db) {
     let list = db.products.slice();
     if (ui.pcat !== 'all') list = list.filter(p => p.catId === ui.pcat);
@@ -669,7 +671,7 @@
 
     return `${manageTabs('products')}<div class="page-head"><div><h1>Sản phẩm</h1><p>${db.products.length} sản phẩm · ${db.products.filter(p => p.active).length} đang bán</p></div>
         <a class="btn btn-cta btn-sm" href="#sp-moi">Thêm sản phẩm</a></div>
-      ${P.DOLL_PRESETS.filter(x => !db.products.some(p => p.doll && p.doll.cn === x.doll.cn)).map(x => `<div class="note-box" style="margin-bottom:16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between"><span>Xưởng doll <b>${esc(x.doll.cn)} (${esc(x.name)})</b> đã được nhập sẵn bảng giá bạn gửi. Thêm vào cửa hàng?</span><button class="btn btn-cta btn-sm" type="button" data-act="doll-preset" data-k="${esc(x.key)}">Thêm xưởng ${esc(x.name)}</button></div>`).join('')}
+      ${P.DOLL_PRESETS.filter(x => !hasDollPage(db, x) || !hasFactory(db, x)).map(x => `<div class="note-box" style="margin-bottom:16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between"><span>Xưởng doll <b>${esc(x.doll.cn)} (${esc(x.name)})</b> đã nhập sẵn. ${hasDollPage(db, x) ? 'Thêm thẻ xưởng (liên hệ, ghi chú riêng) vào trang Xưởng?' : 'Thêm vào cửa hàng và trang Xưởng?'}</span><button class="btn btn-cta btn-sm" type="button" data-act="doll-preset" data-k="${esc(x.key)}">Thêm xưởng ${esc(x.name)}</button></div>`).join('')}
       ${demo ? `<p class="note-box" style="margin-bottom:16px">Đang có ${demo} sản phẩm mẫu để xem thử, giá chỉ là ví dụ. Sửa thành sản phẩm thật, hoặc xóa hết ở <a href="#cai-dat">Cài đặt</a>.</p>` : ''}
       <div class="toolbar">
         <label class="sr-only" for="p-search">Tìm sản phẩm</label>
@@ -1780,15 +1782,19 @@
       case 'doll-preset': {
         const pre = P.DOLL_PRESETS.find(x => x.key === t.dataset.k);
         if (!pre) return;
-        const id = P.uid('sp');
+        const had = hasDollPage(P.load(), pre);
+        let id = P.uid('sp');
         P.update(d => {
           let c = d.categories.find(x => /doll/i.test(x.name));
           if (!c) { c = { id: 'doll-bong', name: 'Doll bông', ink: 'l', desc: 'Doll bông theo yêu cầu, làm tại xưởng Trung' }; P.act.saveCategory(d, c); }
-          const doll = P.normDoll(pre.doll);
-          P.act.saveProduct(d, { id, catId: c.id, name: pre.name, desc: pre.desc, leadDays: 0, images: [], active: true, groups: [], skus: [], doll, variants: P.dollVariants(d, doll) });
+          if (!hasDollPage(d, pre)) {
+            const doll = P.normDoll(pre.doll);
+            P.act.saveProduct(d, { id, catId: c.id, name: pre.name, desc: pre.desc, leadDays: 0, images: [], active: true, groups: [], skus: [], doll, variants: P.dollVariants(d, doll) });
+          } else id = d.products.find(p => p.doll && p.doll.cn === pre.doll.cn).id;
+          if (!hasFactory(d, pre)) d.factories.push({ id: P.uid('x'), name: pre.name, cn: pre.doll.cn, city: 'Khác', cats: [c.id], contact: pre.contact || '', rating: 4, note: pre.fnote || '' });
         });
-        P.ui.toast('Đã thêm xưởng ' + pre.name + '. Thêm ảnh sample là xong.');
-        ui.prod = null; go('sp-' + id); return;
+        P.ui.toast(had ? 'Đã thêm thẻ xưởng ' + pre.name + ' vào trang Xưởng.' : 'Đã thêm xưởng ' + pre.name + '. Thêm ảnh sample là xong.');
+        ui.prod = null; if (had) render(); else go('sp-' + id); return;
       }
       case 'v-add': ui.prod.variants.push(newVariant()); render(); { const v = ui.prod.variants[ui.prod.variants.length - 1]; const el = document.getElementById('pv-name-' + v.id); if (el) el.focus(); } return;
       case 'v-rm': if (ui.prod.variants.length > 1) { ui.prod.variants = ui.prod.variants.filter(v => v.id !== t.dataset.id); render(); } return;

@@ -214,7 +214,7 @@
   }
 
   // ==== Sản phẩm hiển thị cho khách ====
-  const shown = db => db.products.filter(p => p.active && p.variants.length && P.catVisible(db, p.catId));
+  const shown = db => db.products.filter(p => p.active && (p.variants.length || p.doll) && P.catVisible(db, p.catId));
   const minOf = p => Math.min.apply(null, p.variants.map(v => +v.minQty || 1));
 
   // Thẻ sản phẩm kiểu Tiệm Dứa: khung trắng bo tròn, ảnh 4:5, nhãn số lượng tối thiểu, nút "+" màu nhấn.
@@ -387,7 +387,7 @@
     const hits = searchHits(db, q);
     if (!hits) return '';
     if (!hits.length) return '<p class="fd-empty">Không thấy sản phẩm phù hợp.</p>';
-    return hits.slice(0, 6).map(p => `<a class="fd-row" href="#sp-${esc(p.id)}">${P.thumb(db, p, 'fd-img')}<span><b>${esc(p.name)}</b><span>${fmt.vnd(P.priceRange(p).min)}</span></span></a>`).join('') +
+    return hits.slice(0, 6).map(p => `<a class="fd-row" href="#sp-${esc(p.id)}">${P.thumb(db, p, 'fd-img')}<span><b>${esc(p.name)}</b><span>${p.variants.length ? fmt.vnd(P.priceRange(p).min) : 'Nhắn shop hỏi giá'}</span></span></a>`).join('') +
       `<a class="fd-all" href="#tim-kiem">Xem tất cả ${hits.length} kết quả →</a>`;
   }
   function viewSearch(db) {

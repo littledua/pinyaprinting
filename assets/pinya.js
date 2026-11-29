@@ -360,7 +360,7 @@
   const lines = s => String(s || '').split(/\n+/).map(x => x.replace(/^[\s\-•✓✕x×]+/, '').trim()).filter(Boolean);
   // Xưởng 绵绻 theo bảng giá chủ shop gửi (11/2026), để thêm nhanh một lần trong admin
   const DOLL_PRESETS = [{
-    key: 'mienquyen', name: 'Miên Quyển',
+    key: 'mienquyen', name: 'Miên Quyển', contact: '', fnote: 'Không nhận tư sinh. Đoàn từ 50 con, đủ 50 hoàn phí mẫu. Hỏi giá sản xuất 50/100/200 con.',
     desc: 'Xưởng doll bông, chủ yếu nhận đoàn nhỏ, đoàn lớn cũng nhận. Giá trong bảng là phí làm mẫu cho mỗi thiết kế.',
     doll: { cn: '绵绻玩偶工厂', tuSinh: false, groupMin: 50, refundAt: 50, time: 'Làm mẫu và sản xuất khoảng 1,5–2 tháng',
       bodies: '5cm: thân sao biển\n10cm: thân sao biển, thân thường, thân chân dài, thân cún, búp bê cầu nắng\n15cm: thân thường\n20cm: thân thường, thân mũm mĩm\n30cm: thân ngồi duỗi chân\n40cm: kiểu thú bông Ichiban Kuji\nKhác: doll tròn, thân con vật',
@@ -369,7 +369,7 @@
       prices: [{ name: '10cm', cny: 128 }, { name: '15cm', cny: 158 }, { name: '10cm thân cún', cny: 158 }, { name: '20cm', cny: 188 }, { name: 'Doll tròn', cny: 138 }, { name: '30cm thân ngồi', cny: 238 }],
       extras: [{ name: 'Thêm chi tiết (mỗi chi tiết)', cny: 25 }, { name: 'Tóc xù', cny: 40 }] }
   }, {
-    key: 'gaukeodeo', name: 'Gấu Kẹo Dẻo',
+    key: 'gaukeodeo', name: 'Gấu Kẹo Dẻo', contact: 'WeChat: txwocp', fnote: 'Mẫu đoàn (cần bằng chứng mở đoàn): 10–15cm 75¥, 20cm 95¥, 30cm 158¥, chân dài +80¥. Chưa hỏi thời gian làm và đoàn tối thiểu.',
     desc: 'Giá trong bảng là giá làm 1 con tư sinh. Đặt theo đoàn thì nhắn shop để có giá mẫu đoàn.',
     doll: { cn: '软糖熊玩偶定制', tuSinh: true, groupMin: 0, refundAt: 0, time: '',
       bodies: '10–15cm: thân sao biển, thân thường\n20cm: thân ngồi, thân thường\n30cm: thân ngồi, thân thường',
@@ -378,6 +378,16 @@
       notes: 'Phí ship và các phụ phí khác tính riêng',
       prices: [{ name: '10–15cm thân sao biển / thân thường', cny: 175 }, { name: '20cm thân ngồi / thân thường', cny: 185 }, { name: '30cm thân ngồi / thân thường', cny: 258 }],
       extras: [{ name: 'Chân dài', cny: 70 }] }
+  }, {
+    key: 'gugutho', name: 'Gù Gù Thỏ', contact: 'Rednote: ggtdoll', fnote: 'Chưa có bảng giá. Khâu thêu mặt chậm.',
+    desc: 'Xưởng đang cập nhật bảng giá, nhắn shop để hỏi. Dưới 50 con tính theo giá tư sinh.',
+    doll: { cn: '咕咕兔玩偶定制', tuSinh: true, groupMin: 50, refundAt: 100,
+      time: 'Làm mẫu 45 ngày làm việc · sản xuất từ 75 ngày làm việc sau khi trả đủ và duyệt mẫu',
+      bodies: '',
+      yes: 'Nhận tư sinh và đoàn nhỏ dưới 50 con (tính giá tư sinh)\nMở đoàn từ 50 con, đủ 100 con hoàn phí mẫu\nBản vẽ thuộc về khách: xưởng không giữ mẫu, không làm nhái, không bán lại',
+      no: 'Bản vẽ lỗi, không đủ rõ để làm mẫu',
+      notes: 'Cần bản vẽ nét; doll tóc rời phải gửi file tách lớp tóc\nSửa file thêu miễn phí 1–3 lần, từ lần 4 tính 20¥/lần (khoảng 80.000đ)\nThêu mặt xong mà chỉnh mặt: từ 50¥/lần (khoảng 200.000đ)\nBản vẽ AI quá khó chỉ làm giống khoảng 60%\nMàu chỉ xưởng chọn giúp có thể lệch; chỉnh vì lệch màu chỉ vẫn tính phí sửa mặt\nThêu máy và làm tay có sai số, không đảm bảo giống bản vẽ 100%\nHuỷ khi đang làm file thêu: hoàn 2/3 · đang thêu mặt: hoàn 1/3 · đã ráp thành con: không hoàn\nMàu lông thật có thể lệch so với bảng màu do màn hình và mỗi đợt nhuộm; lấy hàng thật làm chuẩn\nHàng hỏng hoặc mất khi vận chuyển: khách làm việc với bên vận chuyển để bồi thường\nThời tiết xấu, dịch bệnh làm ngừng vận chuyển thì thời gian kéo dài',
+      prices: [], extras: [] }
   }];
 
   // ==== Dữ liệu mẫu ====
