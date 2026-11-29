@@ -358,65 +358,9 @@
     db.products.forEach(p => { if (p.doll) p.variants = dollVariants(db, p.doll); });
   }
   const lines = s => String(s || '').split(/\n+/).map(x => x.replace(/^[\s\-•✓✕x×]+/, '').trim()).filter(Boolean);
-  // Xưởng 绵绻 theo bảng giá chủ shop gửi (11/2026), để thêm nhanh một lần trong admin
-  const DOLL_PRESETS = [{
-    key: 'mienquyen', name: 'Miên Quyển', contact: '', fnote: 'Không nhận tư sinh. Đoàn từ 50 con, đủ 50 hoàn phí mẫu. Hỏi giá sản xuất 50/100/200 con.',
-    desc: 'Xưởng doll bông, chủ yếu nhận đoàn nhỏ, đoàn lớn cũng nhận. Giá trong bảng là phí làm mẫu cho mỗi thiết kế.',
-    doll: { cn: '绵绻玩偶工厂', tuSinh: false, groupMin: 50, refundAt: 50, time: 'Làm mẫu và sản xuất khoảng 1,5–2 tháng',
-      bodies: '5cm: thân sao biển\n10cm: thân sao biển, thân thường, thân chân dài, thân cún, búp bê cầu nắng\n15cm: thân thường\n20cm: thân thường, thân mũm mĩm\n30cm: thân ngồi duỗi chân\n40cm: kiểu thú bông Ichiban Kuji\nKhác: doll tròn, thân con vật',
-      yes: 'Phí mẫu đã gồm tai, đuôi và khung xương cơ bản',
-      no: 'Thiết kế phức tạp\nTóc sợi chịu nhiệt phủ cả đầu\nQuá 12 màu cả con\nThiết kế tỉ lệ quá méo\nLông cáo (vải lông dài)',
-      prices: [{ name: '10cm', cny: 128 }, { name: '15cm', cny: 158 }, { name: '10cm thân cún', cny: 158 }, { name: '20cm', cny: 188 }, { name: 'Doll tròn', cny: 138 }, { name: '30cm thân ngồi', cny: 238 }],
-      extras: [{ name: 'Thêm chi tiết (mỗi chi tiết)', cny: 25 }, { name: 'Tóc xù', cny: 40 }] }
-  }, {
-    key: 'gaukeodeo', name: 'Gấu Kẹo Dẻo', contact: 'WeChat: txwocp · Xiaohongshu: https://xhslink.cn/m/2ct0cqr4OQ7', fnote: 'Mẫu đoàn (cần bằng chứng mở đoàn): 10–15cm 75¥, 20cm 95¥, 30cm 158¥, chân dài +80¥. Chưa hỏi thời gian làm và đoàn tối thiểu.',
-    desc: 'Giá trong bảng là giá làm 1 con tư sinh. Đặt theo đoàn thì nhắn shop để có giá mẫu đoàn.',
-    doll: { cn: '软糖熊玩偶定制', tuSinh: true, groupMin: 0, refundAt: 0, time: '',
-      bodies: '10–15cm: thân sao biển, thân thường\n20cm: thân ngồi, thân thường\n30cm: thân ngồi, thân thường',
-      yes: 'Nhận làm 1 con lẻ (tư sinh)\nNhận mở đoàn',
-      no: '',
-      notes: 'Phí ship và các phụ phí khác tính riêng',
-      prices: [{ name: '10–15cm thân sao biển / thân thường', cny: 175 }, { name: '20cm thân ngồi / thân thường', cny: 185 }, { name: '30cm thân ngồi / thân thường', cny: 258 }],
-      extras: [{ name: 'Chân dài', cny: 70 }] }
-  }, {
-    key: 'gugutho', name: 'Gù Gù Thỏ', contact: 'Rednote: ggtdoll', fnote: 'Chưa có bảng giá. Khâu thêu mặt chậm.',
-    desc: 'Xưởng đang cập nhật bảng giá, nhắn shop để hỏi. Dưới 50 con tính theo giá tư sinh.',
-    doll: { cn: '咕咕兔玩偶定制', tuSinh: true, groupMin: 50, refundAt: 100,
-      time: 'Làm mẫu 45 ngày làm việc · sản xuất từ 75 ngày làm việc sau khi trả đủ và duyệt mẫu',
-      bodies: '',
-      yes: 'Nhận tư sinh và đoàn nhỏ dưới 50 con (tính giá tư sinh)\nMở đoàn từ 50 con, đủ 100 con hoàn phí mẫu\nBản vẽ thuộc về khách: xưởng không giữ mẫu, không làm nhái, không bán lại',
-      no: 'Bản vẽ lỗi, không đủ rõ để làm mẫu',
-      notes: 'Cần bản vẽ nét; doll tóc rời phải gửi file tách lớp tóc\nSửa file thêu miễn phí 1–3 lần, từ lần 4 tính 20¥/lần (khoảng 80.000đ)\nThêu mặt xong mà chỉnh mặt: từ 50¥/lần (khoảng 200.000đ)\nBản vẽ AI quá khó chỉ làm giống khoảng 60%\nMàu chỉ xưởng chọn giúp có thể lệch; chỉnh vì lệch màu chỉ vẫn tính phí sửa mặt\nThêu máy và làm tay có sai số, không đảm bảo giống bản vẽ 100%\nHuỷ khi đang làm file thêu: hoàn 2/3 · đang thêu mặt: hoàn 1/3 · đã ráp thành con: không hoàn\nMàu lông thật có thể lệch so với bảng màu do màn hình và mỗi đợt nhuộm; lấy hàng thật làm chuẩn\nHàng hỏng hoặc mất khi vận chuyển: khách làm việc với bên vận chuyển để bồi thường\nThời tiết xấu, dịch bệnh làm ngừng vận chuyển thì thời gian kéo dài',
-      prices: [], extras: [] }
-  }, {
-    key: 'cake', name: 'Cake', contact: 'Xiaohongshu: https://xhslink.cn/m/AQR0XO2wBjw',
-    fnote: 'Giá đại hoá ¥/con (50/100/200/500/800/1000/1500/2000 con): 5cm 52/50/48/44/42/40/38/36 · 10cm 56/54/52/47/45/43/40/38 · 20cm 73/68/60/53/50/48/46/44 · 10cm thân con vật 63/58/56/53/50/47/44/41 · 10cm doll tròn 53/49/47/45/43/41/39/37. Chưa hỏi tư sinh, phí mẫu, thời gian.',
-    desc: 'Xưởng nhận đặt theo đoàn từ 50 con, đặt càng nhiều giá mỗi con càng rẻ. Nhắn shop để báo giá theo số lượng.',
-    doll: { cn: '糕糕', tuSinh: null, groupMin: 50, refundAt: 0, time: '',
-      bodies: '5cm: thân thường\n10cm: thân thường, thân con vật, doll tròn\n20cm: thân thường',
-      yes: '', no: '',
-      notes: 'Phụ phí tính trên mỗi con\nPhụ phí đặc biệt khác: xưởng báo giá riêng',
-      prices: [],
-      extras: [{ name: 'Lọn tóc dựng, mảng tóc nhỏ', cny: 1 }, { name: 'Còi kêu chít chít, mảng tóc lớn sau đầu, ghép vải', cny: 2 },
-        { name: 'In hoa văn, giặt wash, lông thỏ, chải hoa văn, miếng thêu dán', cny: 3 }, { name: 'Tai đuôi cố định hoặc buộc thun, sừng, cánh', cny: 4 },
-        { name: 'Tai đuôi nam châm', cny: 5 }, { name: 'Khung xương', cny: 13 }] }
-  }, {
-    key: 'songshu', name: 'Sóc Bambola', contact: 'WeChat: songshu45690 · Xiaohongshu: https://xhslink.cn/m/7RIXug6tDxU',
-    fnote: 'Giá đoàn ¥/con (50/100/200/300/500/800/1000 con): 5–10cm 57/54/51/48/45/43/41 · 15–20cm 62/59/56/53/50/48/46 · 25cm 72/69/66/63/60/58/56 · 30cm 82/79/76/73/70/68/66. Chưa hỏi tư sinh, phí mẫu, thời gian.',
-    desc: 'Xưởng nhận đặt theo đoàn từ 50 con, đặt càng nhiều giá mỗi con càng rẻ. Nhắn shop để báo giá theo số lượng.',
-    doll: { cn: '松鼠bambola', tuSinh: null, groupMin: 50, refundAt: 0, time: '',
-      bodies: 'Size: 5–10cm, 15–20cm, 25cm, 30cm',
-      yes: '', no: '',
-      notes: 'Phụ phí tính trên mỗi con\nDòng ghi "từ" là mức thấp nhất, xưởng báo giá theo kích thước thật\nPhụ phí khác (giặt wash, lông thỏ, tóc xù, chải hoa văn…) từ 3¥ mỗi con',
-      prices: [],
-      extras: [{ name: 'Tai, đuôi cố định', cny: 3 }, { name: 'Tai, đuôi buộc thun', cny: 5 }, { name: 'Tai, đuôi nam châm', cny: 7 },
-        { name: 'Tai to, đuôi to (cộng thêm)', cny: 3 }, { name: 'Tai, đuôi ghép vải (cộng thêm)', cny: 2 },
-        { name: 'Mảng tóc lớn sau đầu', cny: 6 }, { name: 'Mảng tóc thêu lật được (từ)', cny: 6 }, { name: 'Thêu diện tích lớn (từ)', cny: 5 },
-        { name: 'Lọn tóc dựng thành mảng', cny: 3 }, { name: 'Lọn tóc dựng 1 lọn', cny: 1 }, { name: 'Còi kêu chít chít', cny: 4 },
-        { name: 'Dây thép uốn dáng', cny: 1 }, { name: 'Tóc sợi chịu nhiệt (mỗi hàng)', cny: 4 },
-        { name: 'Khung xương 10–20cm', cny: 14 }, { name: 'Khung xương 25–30cm', cny: 20 },
-        { name: 'Giặt wash, lông thỏ, tóc xù, chải hoa văn (từ)', cny: 3 }] }
-  }];
+  // Xưởng doll nhập sẵn để admin tự thêm một lần khi đăng nhập. Các xưởng cũ đã thêm xong (11/2026) nên đã xoá khỏi đây:
+  // liên hệ và giá đoàn của xưởng chỉ nằm trong dữ liệu riêng của admin, không nằm trong code công khai.
+  const DOLL_PRESETS = [];
 
   // ==== Dữ liệu mẫu ====
   function baseCategories() {
