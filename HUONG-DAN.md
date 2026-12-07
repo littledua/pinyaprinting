@@ -1,6 +1,6 @@
 # Pinya Printing · web đặt in
 
-Web tĩnh (HTML/CSS/JS thuần), không cần cài đặt hay build. Mở `index.html` bằng trình duyệt là chạy (dữ liệu trên Supabase nếu `assets/config.js` có khóa).
+Web tĩnh (HTML/CSS/JS thuần), không cần cài đặt hay build. Mở `index.html` bằng trình duyệt là chạy (dữ liệu trên máy chủ Cloudflare nếu `assets/config.js` có `api`).
 
 ## Các trang
 
@@ -44,46 +44,42 @@ Khách gửi nhầm file thì tự dán link mới trong trang theo dõi đơn. 
 ## Bắt đầu bán thật
 
 1. Vào admin → **Cài đặt**: sửa tên shop, mô tả, Zalo, email, tài khoản ngân hàng, tỷ lệ cọc.
-2. (Chỉ chế độ chạy thử) Cũng ở Cài đặt → **Xóa dữ liệu mẫu, bắt đầu bán thật**. Bản nối Supabase bắt đầu trống, không có dữ liệu mẫu.
+2. (Chỉ chế độ chạy thử) Cũng ở Cài đặt → **Xóa dữ liệu mẫu, bắt đầu bán thật**. Bản nối máy chủ không có dữ liệu mẫu.
 3. Vào **Sản phẩm** → **Thêm sản phẩm**: tên, danh mục, mô tả, ảnh, rồi thêm từng phân loại với giá và số lượng tối thiểu.
 
-## Dữ liệu và máy chủ (Supabase)
+## Dữ liệu và máy chủ (Cloudflare)
 
 Web có hai chế độ, chọn bằng `assets/config.js`:
 
-- **Có địa chỉ và khóa Supabase** (đang dùng): dữ liệu nằm trên Supabase, khách ở máy nào đặt hàng shop cũng nhận được. Admin đăng nhập bằng tài khoản Supabase thật. Ảnh sản phẩm lưu ở kho ảnh `product-images`.
+- **Có `api: '/api'`** (đang dùng): dữ liệu nằm trên Cloudflare (cơ sở dữ liệu D1 `pinya`, kho ảnh R2 `pinya-files`), cùng chỗ với web. Khách ở máy nào đặt hàng shop cũng nhận được. Ảnh sản phẩm có địa chỉ dạng `/img/p/...`.
 - **Để trống `config.js`**: chế độ chạy thử, dữ liệu lưu trong trình duyệt, đăng nhập admin giả lập (`admin@example.com` / `demo`).
 
-Khóa `sb_publishable_...` được phép nằm trong mã web. Quyền thật do Row Level Security quyết định (xem `supabase/schema.sql`):
+Phần máy chủ nằm ở `functions/` (đường dẫn) và `server/` (mã), Cloudflare Pages tự chạy mỗi lần đẩy `main`:
 
-- Ai cũng đọc được cài đặt, danh mục, sản phẩm. Chỉ admin đọc và ghi được mọi thứ còn lại (đơn, khách, xưởng, đơn in, kho).
-- Khách chưa đăng nhập chỉ làm được 3 việc, qua hàm trên máy chủ: đặt hàng, xem đơn theo số điện thoại, nhắn tin hoặc báo chuyển khoản hoặc đổi link file hoặc hủy đơn của chính mình. Giá luôn do máy chủ tính lại từ bảng sản phẩm. Thông tin nội bộ (xưởng, kho, cân nặng, phí ship) không gửi cho khách.
+- Ai cũng đọc được cài đặt, danh mục, sản phẩm. Chỉ admin đã đăng nhập đọc và ghi được mọi thứ còn lại (đơn, khách, xưởng, đơn in, kho).
+- Khách chỉ làm được: đặt hàng, xem đơn theo số điện thoại, nhắn tin, báo chuyển khoản, đổi link file, hủy đơn của chính mình. Giá luôn do máy chủ tính lại từ sản phẩm. Thông tin nội bộ (xưởng, kho, cân nặng, phí ship) không gửi cho khách.
 - Admin mở nhiều thiết bị: web tự cập nhật mỗi 20 giây. Nếu khách vừa cập nhật đúng đơn bạn đang sửa, web tải lại dữ liệu mới và báo bạn làm lại, không ghi đè tin nhắn của khách.
+- Đăng nhập admin bằng email và mật khẩu (lưu đã mã hóa trong bảng `users`). Sai 8 lần liền thì khóa 15 phút. Pearly dùng cùng tài khoản để đọc số tiền Pinya.
+- Cấu trúc bảng: `server/schema.sql`.
 
-### Thiết lập lần đầu
+### Biến bí mật
 
-1. Chạy `supabase/schema.sql` trong Supabase → SQL Editor (nếu chưa chạy).
-2. Supabase → Authentication → Users → **Add user**, nhập email và mật khẩu, tích Auto Confirm.
-3. Cấp quyền quản trị cho tài khoản đó, chạy trong SQL Editor:
-   `insert into public.admins (user_id) select id from auth.users where email = 'email-cua-ban@...';`
-4. Authentication → Sign In / Providers: tắt **Allow new users to sign up** (shop không cần khách có tài khoản).
-5. Mở `admin.html`, đăng nhập. Lần đầu web tự tạo cài đặt và 4 danh mục.
+Cloudflare → Workers & Pages → pinyaprinting → Settings → Variables and Secrets:
+
+- `TUANVINH_PHONE`, `TUANVINH_PASSWORD`: tài khoản kho Tuấn Việt, cho nút **Cập nhật từ kho** ở Đơn in.
 
 ### Lấy ảnh từ link bài đăng
 
 Trong **Sản phẩm → sửa sản phẩm → Ảnh sản phẩm** có nút **Lấy ảnh từ link**. Dán link một bài đăng hoặc trang có ảnh, bấm Tìm ảnh, tích chọn ảnh cần lấy. Ảnh được tải về kho ảnh của shop, link nguồn không lưu ở đâu và khách không nhìn thấy.
 
-- Chạy bằng Edge Function `import-images` (mã ở `supabase/functions/import-images/`). Chỉ tài khoản admin gọi được, và chặn địa chỉ nội bộ.
-- **Xiaohongshu (trang sản phẩm)**: lấy được cả ảnh chính và ảnh chi tiết, dán nguyên đoạn chia sẻ từ app là được. Web đọc từ địa chỉ dữ liệu công khai mà chính trang Xiaohongshu dùng; nếu Xiaohongshu đổi cách làm thì phần này có thể ngừng chạy.
+- Chỉ tài khoản admin dùng được, và chặn địa chỉ nội bộ (mã ở `server/core.ts`, `server/extract.ts`).
+- **Xiaohongshu (trang sản phẩm)**: lấy được cả ảnh chính và ảnh chi tiết, dán nguyên đoạn chia sẻ từ app là được. Nếu Xiaohongshu đổi cách làm thì phần này có thể ngừng chạy.
 - Trang thường (Pinterest, TikTok, web bán hàng, blog, báo) lấy ảnh có trong trang. **Facebook, Instagram, Shopee, bài viết Xiaohongshu cần đăng nhập** thường không lấy được, khi đó dùng nút Thêm ảnh hoặc dán link ảnh trực tiếp.
 - Dán nguyên đoạn chia sẻ (có chữ và biểu tượng) cũng được, web tự tách link. Dán nhiều link một lúc (tối đa 6) thì web quét từng link rồi gộp ảnh.
-- Mỗi lần chọn tối đa 40 ảnh (web tự chia ra nhiều lượt 12 ảnh), mỗi ảnh tối đa 5MB, định dạng JPG, PNG, WEBP.
-- Chỉ lấy ảnh bạn có quyền dùng.
-- Sửa hàm xong cần triển khai lại: Supabase → Edge Functions → import-images, hoặc nhờ Claude triển khai.
+- Mỗi lần chọn tối đa 40 ảnh (web tự chia ra nhiều lượt nhỏ), mỗi ảnh tối đa 5MB, định dạng JPG, PNG, WEBP.
 
 ### Lưu ý
 
-- Gói miễn phí của Supabase tự **tạm dừng nếu 7 ngày không có truy cập**. Dự án bị dừng thì web báo "Chưa tải được cửa hàng". Vào dashboard bấm Restore là chạy lại, dữ liệu không mất.
 - Khách xem đơn bằng số điện thoại, ai biết số cũng xem được đơn của số đó. Nếu cần chặt hơn, thêm bước xác minh (mã đơn hoặc OTP) sau.
 - Nên tắt hoặc xóa các đơn thử trước khi bán thật.
 
@@ -93,10 +89,11 @@ Trong **Sản phẩm → sửa sản phẩm → Ảnh sản phẩm** có nút **
 - `assets/app.css`: khung trang admin và các khối dùng chung
 - `assets/shop.css`, `assets/shop.js`: trang cửa hàng
 - `assets/admin.js`: trang quản trị
-- `assets/pinya.js`: dữ liệu, trạng thái đơn, tính tiền, giao diện tùy chỉnh, đồng bộ Supabase, dữ liệu mẫu (chế độ thử)
-- `assets/config.js`: địa chỉ và khóa Supabase
-- `assets/vendor/supabase.js`: thư viện kết nối Supabase (bản ghim, không cần CDN)
-- `supabase/schema.sql`: bảng, quyền truy cập, hàm cho khách, kho ảnh
+- `assets/pinya.js`: dữ liệu, trạng thái đơn, tính tiền, giao diện tùy chỉnh, đồng bộ với máy chủ, dữ liệu mẫu (chế độ thử)
+- `assets/config.js`: bật nối máy chủ (`api: '/api'`)
+- `functions/`, `server/`: máy chủ trên Cloudflare (đăng nhập, dữ liệu, đặt hàng, ảnh, tra kho, Pearly)
+- `server/schema.sql`: cấu trúc cơ sở dữ liệu D1
+- `supabase/`: mã cũ bên Supabase, chỉ giữ để tham khảo
 
 ## Đưa lên mạng (bản tĩnh)
 

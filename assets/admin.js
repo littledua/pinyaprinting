@@ -1070,7 +1070,7 @@
   function importBox() {
     const m = ui.imp;
     if (!P.imageImport.available()) {
-      return '<div class="imp"><p class="muted">Tính năng này cần nối máy chủ (Supabase) và đăng nhập quản trị.</p></div>';
+      return '<div class="imp"><p class="muted">Tính năng này cần nối máy chủ và đăng nhập quản trị.</p></div>';
     }
     const grid = m.found.length ? `<div class="imp-grid" role="group" aria-label="Ảnh tìm thấy">${m.found.map((u, i) => `<label class="imp-item${m.picked.has(i) ? ' on' : ''}">
         <img src="${esc(u)}" alt="Ảnh ${i + 1}" loading="lazy" referrerpolicy="no-referrer"><input type="checkbox" class="imp-pick" data-nokeep="1" data-i="${i}"${m.picked.has(i) ? ' checked' : ''} aria-label="Chọn ảnh ${i + 1}"></label>`).join('')}</div>
@@ -1886,7 +1886,7 @@
         <div class="actions"><button class="btn btn-cta" type="submit">Lưu cài đặt</button></div>
       </form>
       ${P.isCloud ? `<section class="panel" style="margin-top:20px"><div class="panel-h"><h2>Dữ liệu</h2></div>
-        <p class="muted">Dữ liệu đang lưu trên Supabase, mở ở thiết bị nào cũng thấy như nhau.</p></section>` : `<section class="panel" style="margin-top:20px"><div class="panel-h"><h2>Dữ liệu chạy thử</h2></div>
+        <p class="muted">Dữ liệu đang lưu trên máy chủ Cloudflare, mở ở thiết bị nào cũng thấy như nhau.</p></section>` : `<section class="panel" style="margin-top:20px"><div class="panel-h"><h2>Dữ liệu chạy thử</h2></div>
         <p class="muted">${demoCount ? `Đang có ${demoCount} sản phẩm và đơn mẫu để xem thử.` : 'Không còn dữ liệu mẫu.'} Dữ liệu đang lưu trong trình duyệt này.</p>
         ${ask === 'clear' ? `<div class="confirm"><p>Xóa toàn bộ sản phẩm, đơn, khách và xưởng mẫu? Danh mục và cài đặt giữ nguyên.</p><div class="actions" style="margin-top:0">
               <button class="btn btn-danger btn-sm" type="button" data-act="clear-yes">Xóa dữ liệu mẫu</button><button class="btn btn-quiet btn-sm" type="button" data-act="data-no">Không</button></div></div>`

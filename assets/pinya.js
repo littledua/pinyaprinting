@@ -778,7 +778,7 @@
     catch (e) { return memSession[role] || null; }
   }
   function setSession(role, val) {
-    if (CLOUD) return; // bản Supabase: phiên đăng nhập do Supabase giữ
+    if (CLOUD) return; // bản có máy chủ: phiên đăng nhập do máy chủ giữ
     memSession[role] = val;
     try {
       if (val) localStorage.setItem(SESSION_KEY + role, JSON.stringify(val));
@@ -1182,17 +1182,39 @@
     }
   };
 
-  // ==== SUPABASE ====
-  // Bật khi assets/config.js có địa chỉ và khóa. Không có thì web chạy chế độ thử, lưu trong trình duyệt.
+  // ==== MÁY CHỦ (Cloudflare: /api, dữ liệu D1, ảnh R2) ====
+  // Bật khi assets/config.js có PINYA_CONFIG.api. Không có thì web chạy chế độ thử, lưu trong trình duyệt.
   // Ý tưởng: bộ nhớ trong trang (memory) vẫn là nguồn đọc đồng bộ như cũ; mọi thay đổi của quản trị được so với
   // bản đã đồng bộ rồi ghi lên bảng "records". Khách không ghi trực tiếp, chỉ gọi 3 hàm đặt hàng/xem đơn/thao tác đơn.
   const CFG = window.PINYA_CONFIG || {};
-  const CLOUD = !!(CFG.supabaseUrl && CFG.supabaseKey);
+  const API = String(CFG.api || '').replace(/\/$/, '');
+  const CLOUD = !!API;
+  const TOKEN_KEY = 'pinya-token';
+  let token = ''; try { token = localStorage.getItem(TOKEN_KEY) || ''; } catch (e) {}
+  const setToken = t => { token = t || ''; try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); } catch (e) {} };
+  // Gọi máy chủ. body là đối tượng (gửi JSON) hoặc Blob (gửi ảnh). Lỗi: Error có .status
+  async function api(path, opt) {
+    opt = opt || {};
+    const headers = {};
+    if (token) headers.Authorization = 'Bearer ' + token;
+    let body = opt.body;
+    if (body !== undefined && !(body instanceof Blob)) { headers['Content-Type'] = 'application/json'; body = JSON.stringify(body); }
+    else if (body instanceof Blob) headers['Content-Type'] = body.type || 'application/octet-stream';
+    const r = await fetch(API + '/' + path, { method: opt.method || (body === undefined ? 'GET' : 'POST'), headers, body, cache: 'no-store' });
+    if (opt.raw && r.ok) return r;
+    let j = null; try { j = await r.json(); } catch (e) {}
+    if (!r.ok) {
+      const e = new Error((j && j.error) || ('Máy chủ trả lỗi ' + r.status));
+      e.status = r.status;
+      throw e;
+    }
+    return j;
+  }
   const SEP = '\u0001';
   const PUBLIC_KINDS = ['settings', 'category', 'product'];
   const COLLECTIONS = [['category', 'categories'], ['product', 'products'], ['customer', 'customers'], ['factory', 'factories'],
     ['logistic', 'logistics'], ['printjob', 'printJobs'], ['jobfee', 'jobFees'], ['varlib', 'variantLib'], ['order', 'orders']];
-  let sb = null, pageRole = 'shop', adminOk = false, adminEmail = '', loadError = null;
+  let started = false, pageRole = 'shop', adminOk = false, adminEmail = '', loadError = null;
   const synced = new Map(); // khóa → { json, ts }: trạng thái đã có trên máy chủ
   const changeCbs = [];
   let serverHasSettings = false;
@@ -1211,7 +1233,7 @@
       logistics: [], printJobs: [], jobFees: [], variantLib: [], orders: [] };
   }
 
-  // Mọi thứ trong db thành các dòng (kind, id, data). adminEmail không đưa lên máy chủ (đăng nhập do Supabase quản).
+  // Mọi thứ trong db thành các dòng (kind, id, data). adminEmail không đưa lên máy chủ (đăng nhập do máy chủ quản).
   function flatten(d) {
     const m = new Map();
     const add = (kind, id, data, extra) => m.set(kind + SEP + id, Object.assign({ kind, id, data, pos: 0, phone: null }, extra));
@@ -1257,23 +1279,12 @@
     lastPull = rows.reduce((a, r) => (r.updated_at > a ? r.updated_at : a), '');
   }
 
-  async function fetchRows(kinds, since) {
-    let rows = [], from = 0;
-    for (;;) {
-      let q = sb.from('records').select('kind,id,data,phone,pos,created_at,updated_at')
-        .order('updated_at', { ascending: true }).order('kind').order('id').range(from, from + 999);
-      if (kinds) q = q.in('kind', kinds);
-      if (since) q = q.gt('updated_at', since);
-      const { data, error } = await q;
-      if (error) throw error;
-      rows = rows.concat(data || []);
-      if (!data || data.length < 1000) break;
-      from += 1000;
-    }
-    return rows;
+  async function fetchRows(onlyPublic, since) {
+    const q = 'since=' + (parseInt(since, 10) || 0) + (onlyPublic ? '&public=1' : '');
+    return (await api('records?' + q)).rows || [];
   }
   async function fetchAll() {
-    buildFromRows(await fetchRows(pageRole === 'admin' && adminOk ? null : PUBLIC_KINDS));
+    buildFromRows(await fetchRows(!(pageRole === 'admin' && adminOk)));
   }
 
   function diff() {
@@ -1294,44 +1305,41 @@
       do {
         again = false;
         const { ups, dels } = diff();
-        // xóa
         const gone = {};
         dels.forEach(x => { const [kind, id] = x.k.split(SEP); (gone[kind] = gone[kind] || []).push(id); });
-        for (const kind of Object.keys(gone)) {
-          const { error } = await sb.from('records').delete().eq('kind', kind).in('id', gone[kind]);
-          if (error) throw error;
-          gone[kind].forEach(id => synced.delete(kind + SEP + id));
-        }
-        // đơn đã có: ghi kèm điều kiện updated_at, nếu khách vừa cập nhật đơn thì báo xung đột
-        const orders = ups.filter(x => x.v.kind === 'order' && x.s);
-        const rest = ups.filter(x => !(x.v.kind === 'order' && x.s));
-        for (const x of orders) {
-          const { data, error } = await sb.from('records').update({ data: x.v.data, phone: x.v.phone })
-            .eq('kind', 'order').eq('id', x.v.id).eq('updated_at', x.s.ts).select('updated_at');
-          if (error) throw error;
-          if (!data || !data.length) {
+        // Đơn đã có: chỉ ghi nếu chưa ai (khách) sửa từ lúc tải; nếu khách vừa cập nhật đơn thì báo xung đột
+        const guarded = ups.filter(x => x.v.kind === 'order' && x.s && x.s.ts);
+        const rest = ups.filter(x => !guarded.includes(x));
+        const row = x => ({ kind: x.v.kind, id: x.v.id, data: x.v.data, phone: x.v.phone, pos: x.v.pos });
+        let first = true;
+        for (let i = 0; first || i < rest.length; i += 100) {
+          const chunk = rest.slice(i, i + 100);
+          const req = { ups: chunk.map(row) };
+          if (first) {
+            req.dels = Object.keys(gone).map(kind => ({ kind, ids: gone[kind] }));
+            req.guarded = guarded.map(x => Object.assign(row(x), { ts: x.s.ts }));
+          }
+          const r = await api('records', { body: req });
+          const bad = new Set((r.conflicts || []).map(c => c.kind + SEP + c.id));
+          if (first) {
+            Object.keys(gone).forEach(kind => gone[kind].forEach(id => synced.delete(kind + SEP + id)));
+            guarded.forEach(x => { if (!bad.has(x.k)) synced.set(x.k, { json: x.j, ts: r.updated_at }); });
+          }
+          chunk.forEach(x => synced.set(x.k, { json: x.j, ts: r.updated_at || (x.s && x.s.ts) || '' }));
+          if (bad.size) {
             await fetchAll();
             setSync('ok');
             window.dispatchEvent(new CustomEvent('pinya:conflict'));
             emitChange();
             return;
           }
-          synced.set(x.k, { json: x.j, ts: data[0].updated_at });
-        }
-        for (let i = 0; i < rest.length; i += 100) {
-          const chunk = rest.slice(i, i + 100);
-          const { data, error } = await sb.from('records')
-            .upsert(chunk.map(x => ({ kind: x.v.kind, id: x.v.id, data: x.v.data, phone: x.v.phone, pos: x.v.pos })), { onConflict: 'kind,id' })
-            .select('kind,id,updated_at');
-          if (error) throw error;
-          const ts = {}; (data || []).forEach(r => { ts[r.kind + SEP + r.id] = r.updated_at; });
-          chunk.forEach(x => synced.set(x.k, { json: x.j, ts: ts[x.k] || (x.s && x.s.ts) || '' }));
+          first = false;
         }
         if (!again && pendingCount()) again = true;
       } while (again);
       setSync('ok');
     } catch (e) {
-      const authLost = e && (e.status === 401 || e.status === 403 || e.code === '42501' || /jwt/i.test(String(e.message || '')));
+      const authLost = e && (e.status === 401 || e.status === 403);
       if (authLost) {
         adminOk = false;
         setSync('error');
@@ -1367,8 +1375,8 @@
   }
 
   async function pullChanges() {
-    if (!sb || pageRole !== 'admin' || !adminOk || flushing || document.hidden || pendingCount()) return;
-    const rows = await fetchRows(null, lastPull);
+    if (!started || pageRole !== 'admin' || !adminOk || flushing || document.hidden || pendingCount()) return;
+    const rows = await fetchRows(false, lastPull);
     if (!rows.length) return;
     rows.forEach(r => { if (r.updated_at > lastPull) lastPull = r.updated_at; });
     const fresh = rows.filter(r => { const s = synced.get(r.kind + SEP + r.id); return !s || s.ts !== r.updated_at; });
@@ -1378,11 +1386,12 @@
   }
 
   async function checkAdmin() {
-    const { data: { session } } = await sb.auth.getSession();
-    if (!session) { adminOk = false; adminEmail = ''; return false; }
-    const { data, error } = await sb.rpc('is_admin');
-    adminOk = !error && data === true;
-    adminEmail = adminOk ? (session.user.email || '') : '';
+    if (!token) { adminOk = false; adminEmail = ''; return false; }
+    let me = null;
+    try { me = await api('me'); } catch (e) { if (e.status !== 401) throw e; }
+    adminOk = !!(me && me.admin);
+    adminEmail = adminOk ? me.email : '';
+    if (!me || !me.email) setToken('');
     return adminOk;
   }
 
@@ -1406,8 +1415,7 @@
     pageRole = r === 'admin' ? 'admin' : 'shop';
     if (!CLOUD) { load(); return; }
     try {
-      if (!window.supabase || !window.supabase.createClient) throw new Error('Không tải được thư viện kết nối máy chủ. Kiểm tra mạng rồi tải lại trang.');
-      sb = sb || window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true } });
+      started = true;
       if (pageRole === 'admin') await checkAdmin();
       await fetchAll();
       if (pageRole === 'admin' && adminOk) ensureSeed();
@@ -1421,9 +1429,11 @@
     async signIn(email, pass) {
       if (!CLOUD) return { ok: false, error: 'Chưa cấu hình.' };
       try {
-        const { error } = await sb.auth.signInWithPassword({ email, password: pass });
-        if (error) return { ok: false, error: /invalid/i.test(error.message) ? 'Email hoặc mật khẩu chưa đúng.' : errText(error) };
-        if (!(await checkAdmin())) { await sb.auth.signOut(); return { ok: false, error: 'Tài khoản này chưa được cấp quyền quản trị.' }; }
+        let r;
+        try { r = await api('login', { body: { email, password: pass } }); }
+        catch (e) { return { ok: false, error: e.status ? e.message : errText(e) }; }
+        setToken(r.token);
+        if (!(await checkAdmin())) { await auth.signOut(); return { ok: false, error: 'Tài khoản này chưa được cấp quyền quản trị.' }; }
         await fetchAll();
         ensureSeed();
         startPolling();
@@ -1431,19 +1441,19 @@
       } catch (e) { return { ok: false, error: errText(e) }; }
     },
     async signOut() {
-      try { await sb.auth.signOut(); } catch (e) {}
+      try { if (token) await api('logout', { body: {} }); } catch (e) {}
+      setToken('');
       adminOk = false; adminEmail = '';
       try { await fetchAll(); } catch (e) {}
     }
   };
 
-  // ==== Khách: đặt hàng và theo dõi đơn (qua hàm trên Supabase, hoặc ghi thẳng bộ nhớ ở chế độ thử) ====
+  // ==== Khách: đặt hàng và theo dõi đơn (qua máy chủ, hoặc ghi thẳng bộ nhớ ở chế độ thử) ====
   const cust = {
     async track(phone) {
       phone = normPhone(phone);
       if (!CLOUD) return ordersByPhone(load(), phone);
-      const { data, error } = await sb.rpc('track_orders', { p_phone: phone });
-      if (error) throw error;
+      const data = await api('track', { body: { phone } });
       load().orders = data || [];
       return load().orders;
     },
@@ -1456,12 +1466,11 @@
     },
     async submitOrder(lines, info) {
       if (!CLOUD) return update(d => { const c = act.upsertCustomer(d, info); return act.placeOrder(d, lines, info, c.id); });
-      const { data, error } = await sb.rpc('submit_order', { p_order: {
+      const data = await api('order', { body: { order: {
         name: info.name, phone: normPhone(info.phone), social: info.social || '', address: info.address || '', city: info.city || '',
         file: info.file || '', note: info.note || '', payPct: info.payPct, code: info.code || '', proof: info.proof || '',
         items: lines.map(l => ({ productId: l.pid, variantId: l.vid, qty: l.qty }))
-      } });
-      if (error) throw error;
+      } } });
       const db = load();
       db.orders = (db.orders || []).filter(o => o.id !== data.id).concat(data);
       return data;
@@ -1473,19 +1482,14 @@
         update(d => { d.seq = (d.seq || 0) + 1; code = makeId(Date.now(), d.seq); });
         return code;
       }
-      const { data, error } = await sb.rpc('reserve_order_code');
-      if (error) throw error;
-      return data;
+      return api('reserve', { body: {} });
     },
     // Ảnh chụp chuyển khoản: nén lại rồi tải lên kho riêng (chỉ admin xem). Chế độ thử: giữ ảnh trong bộ nhớ.
     async uploadProof(file) {
       const dataUrl = await fileToDataUrl(file, CLOUD ? 1600 : 900, 0.82);
       if (!CLOUD) return dataUrl;
       const blob = await (await fetch(dataUrl)).blob();
-      const path = 'proofs/' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12) + '.jpg';
-      const { error } = await sb.storage.from('payment-proofs').upload(path, blob, { contentType: 'image/jpeg' });
-      if (error) throw error;
-      return path;
+      return api('proof', { body: blob });
     },
     // action: message | notify_paid | set_file | cancel | mark_read
     async action(id, action, payload) {
@@ -1502,8 +1506,7 @@
         });
         return findOrder(load(), id);
       }
-      const { data, error } = await sb.rpc('customer_action', { p_id: id, p_phone: getTrack(), p_action: action, p_payload: payload });
-      if (error) throw error;
+      const data = await api('action', { body: { id, phone: getTrack(), action, payload } });
       const db = load();
       const i = db.orders.findIndex(o => o.id === id);
       if (i >= 0) db.orders[i] = data; else db.orders.push(data);
@@ -1514,27 +1517,20 @@
   // Lấy ảnh từ link bài đăng: máy chủ (Edge Function import-images) tìm ảnh trong trang, rồi tải ảnh đã chọn về kho ảnh.
   // Link nguồn chỉ dùng lúc lấy, không được lưu vào sản phẩm.
   // Nút "Cập nhật từ kho": máy chủ tra mã vận đơn trên trang kho Tuấn Việt (Edge Function carrier-track)
+  // Máy chủ tra tối đa 15 mã mỗi lượt: chia nhỏ rồi gộp kết quả
   async function carrierTrack(codes) {
     if (!CLOUD || !adminOk) throw new Error('Cần đăng nhập quản trị và nối máy chủ mới tra kho được (chế độ chạy thử không tra được).');
-    const { data, error } = await sb.functions.invoke('carrier-track', { body: { codes } });
-    if (error) {
-      let msg = errText(error);
-      const st = error.context && error.context.status;
-      if (st === 404) msg = 'Máy chủ chưa cài chức năng tra kho.';
-      try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch (e) {}
-      throw new Error(msg);
+    const out = [];
+    for (let i = 0; i < codes.length; i += 15) {
+      const data = await api('carrier-track', { body: { codes: codes.slice(i, i + 15) } });
+      if (data && data.error) throw new Error(data.error);
+      out.push(...((data && data.results) || []));
     }
-    if (data && data.error) throw new Error(data.error);
-    return (data && data.results) || [];
+    return out;
   }
   async function callImageFn(body) {
     if (!CLOUD || !adminOk) throw new Error('Cần đăng nhập quản trị và nối máy chủ để lấy ảnh từ link.');
-    const { data, error } = await sb.functions.invoke('import-images', { body });
-    if (error) {
-      let msg = errText(error);
-      try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch (e) {}
-      throw new Error(msg);
-    }
+    const data = await api('import-images', { body });
     if (data && data.error) throw new Error(data.error);
     return data;
   }
@@ -1564,39 +1560,39 @@
       if (!uniq.length && firstErr) throw firstErr;
       return uniq;
     },
-    // Máy chủ nhận tối đa 12 ảnh mỗi lượt: chia nhỏ, báo tiến độ qua onProgress(đã xong, tổng)
+    // Gửi mỗi lượt 6 ảnh: chia nhỏ, báo tiến độ qua onProgress(đã xong, tổng)
     save: async (urls, referer, onProgress) => {
       const out = { saved: [], failed: 0, lastError: '' };
-      for (let i = 0; i < urls.length; i += 12) {
-        const part = urls.slice(i, i + 12);
+      for (let i = 0; i < urls.length; i += 6) {
+        const part = urls.slice(i, i + 6);
         try {
           const r = await callImageFn({ action: 'import', urls: part, referer });
           out.saved.push(...(r.saved || [])); out.failed += r.failed || 0; if (r.lastError) out.lastError = r.lastError;
         } catch (e) { out.failed += part.length; out.lastError = errText(e); }
-        if (onProgress) onProgress(Math.min(urls.length, i + 12), urls.length);
+        if (onProgress) onProgress(Math.min(urls.length, i + 6), urls.length);
       }
       return out;
     }
   };
 
-  // Ảnh sản phẩm: lên kho ảnh của Supabase, trong sản phẩm chỉ lưu địa chỉ ảnh
-  // Admin xem ảnh chuyển khoản: link tạm 1 giờ từ kho riêng
+  // Admin xem ảnh chuyển khoản: tải kèm mã đăng nhập rồi hiện từ bộ nhớ trình duyệt
+  const proofCache = new Map();
   async function proofSrc(path) {
     if (!path) return '';
     if (/^data:/.test(path)) return path;
-    if (!CLOUD || !sb) return '';
-    const { data, error } = await sb.storage.from('payment-proofs').createSignedUrl(path, 3600);
-    if (error) throw error;
-    return data.signedUrl;
+    if (!CLOUD || !started) return '';
+    if (!proofCache.has(path)) {
+      const r = await api('proof?path=' + encodeURIComponent(path), { raw: true });
+      proofCache.set(path, URL.createObjectURL(await r.blob()));
+    }
+    return proofCache.get(path);
   }
 
+  // Ảnh sản phẩm: lên kho ảnh (R2), trong sản phẩm chỉ lưu địa chỉ ảnh (/img/p/...)
   async function uploadImage(dataUrl) {
     if (!CLOUD || !adminOk) return dataUrl;
     const blob = await (await fetch(dataUrl)).blob();
-    const path = 'p/' + uid('i') + '.jpg';
-    const { error } = await sb.storage.from('product-images').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' });
-    if (error) throw error;
-    return sb.storage.from('product-images').getPublicUrl(path).data.publicUrl;
+    return (await api('image', { body: blob })).url;
   }
 
   // Mã danh mục dạng chữ không dấu, dùng làm neo liên kết (#dm-in-giay)
