@@ -368,14 +368,11 @@ a.soc:hover{text-decoration:underline}
 .kg-cell input:placeholder-shown{background:var(--act-bg)}
 .kg-cell span{right:10px;font-size:.8rem}
 .conv{display:block;padding:11px 14px;border-radius:12px;background:var(--sky-wash);font-size:.95rem;min-height:46px}
-.oe-row{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr)}
 @media (max-width:760px){
   .tbl.jobs{min-width:0}
   .tbl.jobs td[data-label]::before{content:attr(data-label);display:block;font:800 .68rem/1.4 var(--font-body);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-soft)}
   .tbl.jobs td.r{text-align:left}
   .tbl.jobs .kg-cell{margin-left:0}
-  .oe-row{grid-template-columns:1fr 1fr}
-  .oe-row .field:first-child{grid-column:1/-1}
 }.tbl.orders{min-width:900px}
 .tbl.orders td.id{white-space:nowrap}
 @media (max-width:760px){.tbl.orders{min-width:0}}
@@ -599,3 +596,25 @@ body{font-family:var(--font-body)}
 /* Trang xưởng doll trong trình sửa sản phẩm: dòng giá ¥ và giá khách thấy */
 .drow .lbl-s{display:block;font-size:.8rem;font-weight:700;color:var(--ink-soft);margin-bottom:6px}
 .drow .d-out{display:block;padding:10px 0;font-variant-numeric:tabular-nums;color:var(--price);white-space:nowrap}
+
+/* Tạo / sửa đơn */
+.no-rows{display:grid;gap:10px}
+.no-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:10px;align-items:end;padding:12px;border-radius:14px;background:var(--sky-wash)}
+.no-row .wide{grid-column:1/-1}
+.no-row .field label{font-size:.8rem}
+.no-row .no-rm{margin-bottom:6px}
+.no-seg{display:flex;width:100%}
+.no-seg button{flex:1;padding:9px 6px}
+.no-chk{margin-top:14px}
+.no-pay{position:relative}
+.no-pay .field{margin-top:14px}
+.no-pay .file-in{left:0;top:0}
+.no-pay .lbl{display:block;font-size:.9rem;font-weight:700;margin-bottom:6px}
+.no-drop{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;min-height:60px;padding:12px;border:1.5px dashed var(--rule);border-radius:14px;color:var(--accent-text);cursor:pointer;font-size:.92rem;text-align:center}
+.no-drop span{color:var(--ink-soft);font-size:.84rem}
+.no-drop:hover,.no-drop.over{border-color:var(--sky-deep);background:var(--sky-wash)}
+.no-proof{display:flex;align-items:center;gap:12px}
+.no-proof img{width:88px;height:88px;object-fit:cover;border-radius:12px;border:1px solid var(--rule)}
+#no-sum{margin-top:16px;padding-top:12px;border-top:1px solid var(--rule)}
+#no-sum .hint{margin-top:10px}
+@media (min-width:921px){.no-pay{position:sticky;top:20px}}

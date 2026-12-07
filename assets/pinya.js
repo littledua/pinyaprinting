@@ -104,12 +104,15 @@
       { pct: dep, label: 'Đặt cọc ' + dep + '%', note: 'Phần còn lại ' + fmt.vnd(total - Math.round(total * dep / 100)) + ' trả khi nhận hàng', amount: Math.round(total * dep / 100) }
     ];
   }
-  function payLabel(o) { return o.payPct >= 100 ? 'Thanh toán 100%' : 'Đặt cọc ' + o.payPct + '%'; }
+  function payLabel(o) { return o.payPct >= 100 ? 'Thanh toán 100%' : o.payPct > 0 ? 'Đặt cọc ' + o.payPct + '%' : 'Thanh toán sau'; }
 
+  // shipFee: phí ship khách chuyển khoản trước (đơn shop tự tạo), cộng thẳng vào lần chuyển đầu
   function money(o) {
     const sub = o.items.reduce((a, it) => a + (it.price || 0) * (it.qty || 0), 0);
-    const total = sub + (+o.extraFee || 0);
-    const first = o.paid1 && o.paid1Amount != null ? o.paid1Amount : Math.round(total * o.payPct / 100);
+    const ship = +o.shipFee || 0;
+    const goods = sub + (+o.extraFee || 0);
+    const total = goods + ship;
+    const first = o.paid1 && o.paid1Amount != null ? o.paid1Amount : Math.round(goods * o.payPct / 100) + ship;
     const paid = (o.paid1 ? first : 0) + (o.balancePaid ? total - first : 0);
     return { sub, total, first, paid, remaining: total - paid };
   }
@@ -125,6 +128,16 @@
     const tag = /facebook|fb\.com/.test(host) ? 'fb' : /instagram/.test(host) ? 'ig' : /zalo/.test(host) ? 'zalo' : /tiktok/.test(host) ? 'tiktok' : host;
     const out = tail ? tag + '/' + tail : tag;
     return out.length > 26 ? out.slice(0, 25) + '…' : out;
+  }
+
+  // Khóa so khớp link mạng xã hội: "https://www.instagram.com/abc/" và "@abc" đều thành "abc"
+  function socialKey(u) {
+    let s = String(u || '').trim().toLowerCase();
+    if (!s) return '';
+    s = s.replace(/^https?:\/\//, '').replace(/^(www\.|m\.)/, '').split(/[?#]/)[0].replace(/\/+$/, '');
+    const parts = s.split('/').filter(Boolean);
+    const tail = parts.length > 1 ? parts[parts.length - 1] : parts[0] || '';
+    return tail.replace(/^@/, '');
   }
 
   // ==== Đơn in: đơn shop đặt xưởng Trung Quốc ====
@@ -866,6 +879,47 @@
       db.orders.push(o);
       return o;
     },
+    // Shop tự tạo đơn cho khách nhắn qua mạng xã hội. info: { code, name, phone, social, source, address, note,
+    //   items: [{ productId, productName, catId, variantId, variantName, price, qty }], payPct, shipFee, proof }
+    createOrder(db, info) {
+      const now = Date.now();
+      const phone = normPhone(info.phone);
+      const key = socialKey(info.social);
+      let c = (phone && findCustomerByPhone(db, phone)) || (key && db.customers.find(x => socialKey(x.social) === key)) || null;
+      if (!c && key) { const old = db.orders.find(x => x.customerId && socialKey(x.social) === key); if (old) c = findCustomer(db, old.customerId); }
+      if (!c) {
+        c = { id: uid('kh'), name: info.name, phone, social: info.social, email: '', company: '', address: info.address, city: '', createdAt: now };
+        db.customers.push(c);
+      } else {
+        if (!c.phone && phone) c.phone = phone;
+        if (!c.social && info.social) c.social = info.social;
+        if (!c.address && info.address) c.address = info.address;
+      }
+      let id = info.code && !db.orders.some(x => x.id === info.code) ? info.code : '';
+      if (!id) { db.seq = (db.seq || 0) + 1; id = makeId(now, db.seq); }
+      const prods = info.items.map(it => findProduct(db, it.productId)).filter(Boolean);
+      const o = {
+        id, customerId: c.id, status: 'cho_coc', createdAt: now, updatedAt: now, byShop: true,
+        items: info.items.map(it => ({ productId: it.productId || null, productName: it.productName, catId: it.catId || null,
+          variantId: it.variantId || null, variantName: it.variantName || '', price: Math.round(+it.price || 0), qty: Math.round(+it.qty || 1) })),
+        name: info.name, phone, social: info.social || '', source: info.source || '', address: info.address || '', city: '',
+        file: info.file || '', note: info.note || '', payPct: info.payPct,
+        leadDays: prods.length ? Math.max.apply(null, prods.map(p => +p.leadDays || 7)) : 7,
+        extraFee: 0, extraNote: '', shipFee: Math.round(+info.shipFee || 0), paid1: false, paid1Amount: null, balancePaid: false,
+        paidNotice: null, produceStart: null, shipping: null, deliveredAt: null, factoryId: null, cancelReason: '',
+        messages: [], history: [], unreadAdmin: 0, unreadCustomer: 0
+      };
+      log(o, 'Shop tạo đơn' + (o.source ? ' (khách nhắn qua ' + o.source + ')' : '') + ', ' + payLabel(o).toLowerCase(), 'admin');
+      if (!money(o).first) {
+        // Thanh toán sau, không có phí ship trả trước: vào làm luôn
+        o.status = 'san_xuat'; o.produceStart = now;
+      } else if (info.proof) {
+        o.proof = info.proof; o.paidNotice = now;
+        log(o, 'Shop lưu ảnh chụp chuyển khoản của khách', 'admin');
+      }
+      db.orders.push(o);
+      return o;
+    },
     sendMessage(db, o, from, text) {
       o.messages.push({ at: Date.now(), from, text });
       if (from === 'customer') o.unreadAdmin = (o.unreadAdmin || 0) + 1;
@@ -888,9 +942,10 @@
     },
     // Quản trị
     confirmPayment(db, o) {
+      const m = money(o);
       o.paid1 = true;
-      o.paid1Amount = Math.round(money(o).total * o.payPct / 100);
-      if (o.payPct >= 100) o.balancePaid = true;
+      o.paid1Amount = m.first;
+      if (o.payPct >= 100 || m.first >= m.total) o.balancePaid = true;
       o.paidNotice = null;
       o.status = 'san_xuat';
       o.produceStart = Date.now();
@@ -944,19 +999,30 @@
     deleteVarGroup(db, id) {
       db.variantLib = (db.variantLib || []).filter(x => x.id !== id);
     },
-    // Quản trị sửa đơn: thông tin khách, file, ghi chú, số lượng và giá từng dòng, cách thanh toán
-    editOrder(db, o, data) {
-      ['name', 'social', 'address', 'city', 'file', 'note'].forEach(k => { if (data[k] != null) o[k] = data[k]; });
-      if (data.phone != null) o.phone = normPhone(data.phone);
-      if (Array.isArray(data.items)) {
-        data.items.forEach((it, i) => {
-          if (!o.items[i]) return;
-          if (+it.qty > 0) o.items[i].qty = Math.round(+it.qty);
-          if (+it.price >= 0) o.items[i].price = Math.round(+it.price);
-        });
+    // Shop sửa đơn: khách, nguồn đơn, sản phẩm (thêm, bớt, xóa, sửa giá), cách thanh toán, phí ship,
+    // và tổng số tiền khách đã chuyển (info.paid). Nhận đủ tiền lần đầu khi đơn đang chờ thanh toán thì chuyển sang làm.
+    updateOrder(db, o, info) {
+      const now = Date.now();
+      ['name', 'social', 'source', 'address', 'file', 'note'].forEach(k => { if (info[k] != null) o[k] = info[k]; });
+      if (info.phone != null) o.phone = normPhone(info.phone);
+      const c = findCustomer(db, o.customerId);
+      if (c) { if (!c.phone && o.phone) c.phone = o.phone; if (!c.social && o.social) c.social = o.social; if (!c.address && o.address) c.address = o.address; }
+      o.items = info.items.map(it => ({ productId: it.productId || null, productName: it.productName, catId: it.catId || null,
+        variantId: it.variantId || null, variantName: it.variantName || '', price: Math.round(+it.price || 0), qty: Math.round(+it.qty || 1) }));
+      const prods = o.items.map(it => findProduct(db, it.productId)).filter(Boolean);
+      if (prods.length) o.leadDays = Math.max.apply(null, prods.map(p => +p.leadDays || 7));
+      o.payPct = info.payPct;
+      o.shipFee = Math.round(+info.shipFee || 0);
+      const paidBefore = money(o).paid;
+      const paid = Math.max(0, Math.round(+info.paid || 0));
+      o.paid1 = false; o.paid1Amount = null; o.balancePaid = false;
+      const m = money(o); // m.first: số tiền lần đầu theo cách thanh toán mới
+      if (paid > 0) { o.paid1 = true; o.paid1Amount = paid; o.balancePaid = paid >= m.total; }
+      log(o, 'Shop sửa đơn' + (paid !== paidBefore ? ', số tiền khách đã chuyển: ' + fmt.vnd(paid) : ''), 'admin');
+      if (o.status === 'cho_coc' && (paid > 0 ? paid >= m.first : !m.first)) {
+        o.status = 'san_xuat'; o.produceStart = o.produceStart || now; o.paidNotice = null;
+        log(o, 'Chuyển sang “' + STATUSES.san_xuat.admin + '”', 'admin');
       }
-      if (data.payPct && !o.paid1) o.payPct = +data.payPct;
-      log(o, 'Shop sửa thông tin đơn', 'admin');
     },
     saveLogistic(db, w) {
       db.logistics = db.logistics || [];
@@ -1537,7 +1603,7 @@
   window.Pinya = {
     BRAND, INKS, STATUSES, STATUS_ORDER, STAGES, SHIP_METHODS, SHIP_STAGES, CITIES, DEST, DAY: D,
     fmt, esc, uid, isUrl, normPhone, parseNum, slugify, priceRange, soldCount,
-    depositRate, payOptions, payLabel, money, shipQuote, rateLabel, shortSocial,
+    depositRate, payOptions, payLabel, money, shipQuote, rateLabel, shortSocial, socialKey,
     lineCost, jobCost, jobStatus, jobForOrder, needsPrint, printable, expectedDone, expectedArrival, orderTitle, orderQty,
     adminNeeds, customerNeeds, pill, pillClass, catTag, thumb,
     load, update, reset, clearDemo, onChange, getSession, setSession,

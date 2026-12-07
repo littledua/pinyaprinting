@@ -15,7 +15,7 @@
     q: '', status: 'all', cat: 'all', customer: null,
     picked: new Set(), bulkTo: 'san_xuat', bulkAsk: false,
     lEdit: null, lDraft: null, lDel: null, lKg: '',
-    jEdit: null, jDel: null, jq: '', oEdit: false, jDraft: null, jPre: null, jOpen: null, npPicked: new Set(),
+    jEdit: null, jDel: null, jq: '', jDraft: null, jPre: null, jOpen: null, npPicked: new Set(),
     pq: '', pcat: 'all', pstate: 'all',
     confirm: null, draft: { id: null, images: [] },
     prod: null, prodDel: false,
@@ -23,7 +23,8 @@
     look: null, drawer: false, navOpen: new Set(),
     feEdit: null, feDraft: null, feDel: null,
     gCustom: null, libDel: null, libEdit: null, joq: '', npq: '',
-    imp: { open: false, url: '', busy: false, err: '', msg: '', found: [], picked: new Set() }
+    imp: { open: false, url: '', busy: false, err: '', msg: '', found: [], picked: new Set() },
+    no: null
   };
   try { JSON.parse(localStorage.getItem('pinya-nav') || '[]').forEach(k => ui.navOpen.add(k)); } catch (e) {}
   let lastRoute = '';
@@ -38,6 +39,8 @@
     const h = location.hash.replace(/^#/, '');
     if (h === 'don-hang') return { view: 'orders' };
     if (h === 'don-in') return { view: 'jobs' };
+    if (h === 'don-moi') return { view: 'newOrder' };
+    if (h.indexOf('sua-don-') === 0) return { view: 'editOrder', id: h.slice(8) };
     if (h.indexOf('don-') === 0) return { view: 'order', id: h.slice(4) };
     if (h === 'san-pham') return { view: 'products' };
     if (h === 'sp-moi') return { view: 'product', id: '' };
@@ -110,6 +113,7 @@
       }
     }
     if (r.view === 'product') prepareDraft(db, r.id);
+    if (r.view !== 'editOrder' && ui.no && ui.no.editId) ui.no = null; // bỏ bản sửa dở khi rời trang sửa đơn
     if (r.view === 'look') prepareLook(db);
     if (r.view === 'jobs') prepareFee(db);
     // Trang Giao diện xem thử ngay bản nháp; các trang khác dùng bản đã lưu
@@ -119,6 +123,10 @@
     switch (r.view) {
       case 'order': body = viewOrder(db, r.id); break;
       case 'orders': body = viewOrders(db); break;
+      case 'newOrder': if (!ui.no || ui.no.editId) ui.no = newDraft(); body = viewNewOrder(db); break;
+      case 'editOrder':
+        if (!ui.no || ui.no.editId !== r.id) { const o = P.findOrder(db, r.id); ui.no = o ? draftFromOrder(db, o) : Object.assign(newDraft(), { editId: r.id }); }
+        body = viewNewOrder(db); break;
       case 'products': body = viewProducts(db); break;
       case 'product': body = viewProduct(db); break;
       case 'categories': body = viewCategories(db); break;
@@ -172,7 +180,7 @@
   };
   const NAV = [
     ['overview', '#tong-quan', 'Tổng quan', ['overview']],
-    ['orders', '#don-hang', 'Đơn hàng', ['orders', 'order']],
+    ['orders', '#don-hang', 'Đơn hàng', ['orders', 'order', 'newOrder', 'editOrder']],
     ['jobs', '#don-in', 'Đơn in', ['jobs']],
     ['products', '#san-pham', 'Sản phẩm', ['products', 'product', 'library', 'categories'], [['#san-pham', 'Danh sách sản phẩm', ['products', 'product']], ['#thu-vien', 'Phân loại', ['library']], ['#danh-muc', 'Danh mục', ['categories']]]],
     ['factories', '#xuong', 'Xưởng', ['factories']],
@@ -360,10 +368,12 @@
       const job = P.jobForOrder(db, o.id);
       const m = P.money(o);
       const soc = P.shortSocial(o.social);
-      const payTag = o.payPct >= 100 ? '<span class="tag-pay ckf">CKF</span>' : `<span class="tag-pay">Cọc ${o.payPct}%</span>`;
-      const payNote = o.payPct >= 100
-        ? (o.paid1 ? 'Đã nhận đủ' : 'Chưa chuyển khoản')
-        : (o.paid1 ? 'Đã cọc ' + fmt.vnd(m.first) : 'Chưa cọc · cần ' + fmt.vnd(m.first));
+      const payTag = o.payPct >= 100 ? '<span class="tag-pay ckf">CKF</span>' : o.payPct > 0 ? `<span class="tag-pay">Cọc ${o.payPct}%</span>` : '<span class="tag-pay">TT sau</span>';
+      const payNote = m.remaining <= 0 ? 'Đã nhận đủ'
+        : o.paid1 ? 'Đã nhận ' + fmt.vnd(m.paid)
+        : !m.first ? 'Thu khi giao hàng'
+        : o.payPct >= 100 ? 'Chưa chuyển khoản'
+        : o.payPct > 0 ? 'Chưa cọc · cần ' + fmt.vnd(m.first) : 'Chờ CK phí ship ' + fmt.vnd(m.first);
       const items = o.items.map(it => `<span class="it-line">${esc(it.productName)} <b>× ${fmt.num(it.qty)}</b></span>`).join('');
       return `<tr data-href="#don-${esc(o.id)}"${on ? ' class="picked"' : ''}>
         <td class="pick"><input type="checkbox" class="o-pick" data-nokeep="1" data-id="${esc(o.id)}"${on ? ' checked' : ''} aria-label="Chọn đơn ${esc(o.id)}"></td>
@@ -375,7 +385,8 @@
       </tr>`;
     }).join('');
 
-    return `<div class="page-head"><div><h1>Đơn hàng</h1><p>${db.orders.length} đơn · ${counts.todo} đơn cần bạn xử lý</p></div></div>
+    return `<div class="page-head"><div><h1>Đơn hàng</h1><p>${db.orders.length} đơn · ${counts.todo} đơn cần bạn xử lý</p></div>
+        <a class="btn btn-cta btn-sm" href="#don-moi">+ Tạo đơn</a></div>
       <div class="toolbar">
         <label class="sr-only" for="o-search">Tìm đơn</label>
         <input class="search" id="o-search" type="search" placeholder="Tìm mã đơn, tên khách, số điện thoại, sản phẩm…" value="${esc(ui.q)}" autocomplete="off">
@@ -408,6 +419,279 @@
     else if (to === 'huy') P.act.cancel(d, o, '', 'admin');
     else P.act.setStatus(d, o, to);
     return true;
+  }
+
+  // ==== Tạo / sửa đơn: shop tự nhập đơn cho khách nhắn qua mạng xã hội ====
+  // Bản nháp ui.no giữ mọi ô nhập, nên vẽ lại trang không mất chữ. editId có giá trị là đang sửa đơn đó.
+  const SOURCES = ['Zalo', 'Messenger', 'Instagram', 'Threads', 'TikTok', 'Gặp trực tiếp', 'Khác'];
+  const noRow = custom => ({ id: P.uid('nr'), custom: !!custom, pid: '', vid: '', variantName: '', name: '', qty: '1', price: '' });
+  const newDraft = () => ({ editId: null, social: '', name: '', phone: '', source: '', address: '', file: '', note: '', items: [noRow()],
+    pay: 'full', depPct: null, preShip: false, shipFee: '', paidAmt: '', proof: '', proofPrev: '', uploading: false, busy: false, hit: '' });
+  const NO_HINT = 'Dán link hoặc tên tài khoản: khách cũ sẽ tự điền tên, SĐT, địa chỉ';
+
+  function draftFromOrder(db, o) {
+    const d = newDraft();
+    Object.assign(d, {
+      editId: o.id, social: o.social || '', name: o.name || '', phone: o.phone ? fmt.phone(o.phone) : '', source: o.source || '',
+      address: o.address || '', file: o.file || '', note: o.note || '',
+      pay: o.payPct >= 100 ? 'full' : o.payPct > 0 ? 'dep' : 'later', depPct: o.payPct > 0 && o.payPct < 100 ? o.payPct : null,
+      preShip: !!o.shipFee, shipFee: o.shipFee ? fmt.num(o.shipFee) : '',
+      paidAmt: o.paid1 || o.balancePaid ? fmt.num(P.money(o).paid) : ''
+    });
+    d.items = o.items.map(it => {
+      const p = it.productId ? P.findProduct(db, it.productId) : null;
+      return { id: P.uid('nr'), custom: !p, pid: p ? p.id : '', vid: it.variantId || '', variantName: it.variantName || '',
+        name: it.productName, qty: String(it.qty), price: fmt.num(it.price) };
+    });
+    if (!d.items.length) d.items = [noRow()];
+    return d;
+  }
+
+  function noTotals(db) {
+    const d = ui.no;
+    const sub = sum(d.items, r => (P.parseNum(r.price) || 0) * (parseInt(String(r.qty).replace(/\D/g, ''), 10) || 0));
+    const dep = d.depPct || P.depositRate(db.settings, sub);
+    const pct = d.pay === 'full' ? 100 : d.pay === 'dep' ? dep : 0;
+    const ship = d.preShip ? (P.parseNum(d.shipFee) || 0) : 0;
+    const o = d.editId ? P.findOrder(db, d.editId) : null;
+    const extra = o ? (+o.extraFee || 0) : 0;
+    return { sub, extra, dep, pct, ship, total: sub + extra + ship, need: Math.round((sub + extra) * pct / 100) + ship };
+  }
+
+  // Khách cũ: tìm theo link mạng xã hội hoặc số điện thoại
+  function noLookup(db, field, val) {
+    const key = field === 'social' ? P.socialKey(val) : P.normPhone(val);
+    if (!key || (field === 'phone' && key.length < 9)) return null;
+    const match = x => (field === 'social' ? P.socialKey(x.social) : P.normPhone(x.phone)) === key;
+    const o = db.orders.slice().sort((a, b) => b.createdAt - a.createdAt).find(match);
+    const c = (o && P.findCustomer(db, o.customerId)) || db.customers.find(match);
+    if (!o && !c) return null;
+    const pick = k => (o && o[k]) || (c && c[k]) || '';
+    return { name: pick('name'), phone: pick('phone'), social: pick('social'), address: pick('address'), n: c ? db.orders.filter(x => x.customerId === c.id).length : 1 };
+  }
+
+  function prodOptions(db, sel) {
+    const groups = db.categories.map(c => [c.name, db.products.filter(p => p.catId === c.id)])
+      .concat([['Khác', db.products.filter(p => !P.findCategory(db, p.catId))]]).filter(g => g[1].length);
+    return groups.map(([n, ps]) => `<optgroup label="${esc(n)}">${ps.map(p =>
+      `<option value="${esc(p.id)}"${p.id === sel ? ' selected' : ''}>${esc(p.name)}${p.active ? '' : ' (đang ẩn)'}</option>`).join('')}</optgroup>`).join('');
+  }
+
+  function noRowHtml(db, r, many) {
+    const k = r.id;
+    const p = r.custom ? null : P.findProduct(db, r.pid);
+    const vs = p ? p.variants : [];
+    const oldV = r.vid && !vs.some(v => v.id === r.vid) && r.variantName;
+    const vOpts = vs.map(v => `<option value="${esc(v.id)}"${v.id === r.vid ? ' selected' : ''}>${esc(v.name)} · ${fmt.vnd(v.price)}</option>`).join('')
+      + (oldV ? `<option value="${esc(r.vid)}" selected>${esc(r.variantName)} (cũ)</option>` : '');
+    const pick = r.custom
+      ? `<div class="field wide"><label for="nr-name-${k}">Tên món</label><input id="nr-name-${k}" data-nr="${k}" data-k="name" data-nokeep="1" value="${esc(r.name)}" autocomplete="off" placeholder="VD: Móc khóa mica in 2 mặt"></div>`
+      : `<div class="field wide"><label for="nr-p-${k}">Sản phẩm</label><select id="nr-p-${k}" data-nr="${k}" data-k="pid" data-nokeep="1"><option value="">Chọn sản phẩm</option>${prodOptions(db, r.pid)}</select></div>
+        ${vs.length > 1 || oldV ? `<div class="field wide"><label for="nr-v-${k}">Loại</label><select id="nr-v-${k}" data-nr="${k}" data-k="vid" data-nokeep="1">${vOpts}</select></div>` : ''}`;
+    return `<div class="no-row">${pick}
+      <div class="field"><label for="nr-q-${k}">Số lượng</label><input id="nr-q-${k}" data-nr="${k}" data-k="qty" data-nokeep="1" value="${esc(r.qty)}" inputmode="numeric" autocomplete="off"></div>
+      <div class="field"><label for="nr-pr-${k}">Đơn giá</label><div class="unit"><input id="nr-pr-${k}" data-nr="${k}" data-k="price" data-nokeep="1" value="${esc(r.price)}" inputmode="numeric" autocomplete="off" placeholder="0"><span>₫</span></div></div>
+      <button class="icon-btn danger no-rm" type="button" data-act="no-rm" data-id="${k}" aria-label="Xóa món này khỏi đơn"${many ? '' : ' disabled'}>✕</button>
+    </div>`;
+  }
+
+  function noSumHtml(db) {
+    const d = ui.no;
+    const t = noTotals(db);
+    const paid = P.parseNum(d.paidAmt) || 0;
+    const rows = `<tr><td>Tiền hàng</td><td>${fmt.vnd(t.sub)}</td></tr>
+      ${t.extra ? `<tr><td>Phụ phí</td><td>${fmt.vnd(t.extra)}</td></tr>` : ''}
+      ${t.ship ? `<tr><td>Phí ship trả trước</td><td>${fmt.vnd(t.ship)}</td></tr>` : ''}`;
+    if (d.editId) {
+      return `<table class="money"><tbody>${rows}<tr><td>Tổng đơn</td><td>${fmt.vnd(t.total)}</td></tr>
+        ${paid ? `<tr><td>Khách đã chuyển</td><td>${fmt.vnd(paid)}</td></tr>` : ''}
+        <tr class="total"><td>Còn phải thu</td><td>${fmt.vnd(Math.max(0, t.total - paid))}</td></tr></tbody></table>
+        <p class="hint">${paid > t.total ? 'Khách đã chuyển dư ' + fmt.vnd(paid - t.total) + ' so với tổng đơn.' : 'Lần chuyển đầu theo cách thanh toán đã chọn: ' + fmt.vnd(t.need) + '.'}</p>`;
+    }
+    return `<table class="money"><tbody>${rows}<tr class="total"><td>Khách cần CK</td><td>${fmt.vnd(t.need)}</td></tr></tbody></table>
+      <p class="hint">${t.need ? 'Đơn tạo xong ở trạng thái <b>Chờ thanh toán</b>. Duyệt tiền trong trang chi tiết đơn như bình thường.'
+        : 'Thanh toán sau: đơn tạo xong chuyển thẳng sang <b>' + esc(STATUSES.san_xuat.admin) + '</b>, thu tiền khi giao.'}</p>`;
+  }
+
+  function viewNewOrder(db) {
+    const d = ui.no;
+    const edit = d.editId ? P.findOrder(db, d.editId) : null;
+    if (d.editId && !edit) return `<a class="back" href="#don-hang">← Đơn hàng</a><div class="panel empty"><h3>Không tìm thấy đơn ${esc(d.editId)}</h3></div>`;
+    const t = noTotals(db);
+    const fld = (k, label, attrs, hint, full) => `<div class="field${full ? ' full' : ''}"><label for="no-${k}">${label}</label>
+      <input id="no-${k}" data-no="${k}" data-nokeep="1" value="${esc(d[k])}" autocomplete="off"${attrs || ''}>${hint ? `<p class="hint">${hint}</p>` : ''}<p class="err" id="err-no-${k}"></p></div>`;
+    const money = (k, label, hint) => `<div class="field"><label for="no-${k}">${label}</label><div class="unit"><input id="no-${k}" data-no="${k}" data-nokeep="1" value="${esc(d[k])}" inputmode="numeric" autocomplete="off" placeholder="0"><span>₫</span></div>${hint ? `<p class="hint">${hint}</p>` : ''}<p class="err" id="err-no-${k}"></p></div>`;
+    const seg = [['full', 'CK 100%'], ['dep', 'Cọc ' + t.dep + '%'], ['later', 'TT sau']]
+      .map(([v, l]) => `<button type="button" data-act="no-pay" data-v="${v}" aria-pressed="${d.pay === v}">${l}</button>`).join('');
+    const proof = d.proof
+      ? `<div class="no-proof"><img src="${esc(d.proofPrev || d.proof)}" alt="Ảnh chụp chuyển khoản"><button class="link-btn" type="button" data-act="no-proof-rm">Bỏ ảnh</button></div>`
+      : `<input id="no-proof-file" type="file" accept="image/*" class="sr-only file-in" data-nokeep="1">
+        <label class="no-drop" for="no-proof-file">${d.uploading ? 'Đang tải ảnh…' : NI('<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/>') + ' <b>Chọn ảnh</b> <span>· kéo thả / Ctrl+V</span>'}</label>`;
+    const sources = SOURCES.concat(d.source && !SOURCES.includes(d.source) ? [d.source] : []);
+    return `<a class="back" href="${edit ? '#don-' + esc(edit.id) : '#don-hang'}">← ${edit ? 'Đơn ' + esc(edit.id) : 'Đơn hàng'}</a>
+      <div class="page-head"><div><h1>${edit ? 'Sửa đơn ' + esc(edit.id) : 'Tạo đơn'}</h1>
+        <p>${edit ? 'Mọi thay đổi được ghi vào lịch sử đơn.' : 'Nhập đơn cho khách nhắn qua Zalo, Messenger, Instagram…'}</p></div></div>
+      <form id="no-form" class="detail" novalidate>
+        <div class="stack">
+          <section class="panel"><div class="panel-h"><h2>Khách hàng</h2></div>
+            <div class="form-grid">
+              <div class="field"><label for="no-social">Link MXH của khách</label>
+                <input id="no-social" data-no="social" data-nokeep="1" value="${esc(d.social)}" autocomplete="off" placeholder="https://instagram.com/… hoặc @tentaikhoan">
+                <p class="hint" id="no-hit">${esc(d.hit || (edit ? '' : NO_HINT))}</p><p class="err" id="err-no-social"></p></div>
+              ${fld('name', 'Họ tên', '', '', false)}
+              ${fld('phone', 'Số điện thoại', ' type="tel" inputmode="tel"', 'Có thể bổ sung sau, cần có trước khi giao', false)}
+              <div class="field"><label for="no-source">Nguồn đơn${edit ? '' : ' <span class="req">*</span>'}</label>
+                <select id="no-source" data-no="source" data-nokeep="1"><option value="">Chọn nguồn</option>${sources.map(x => `<option${x === d.source ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>
+                <p class="hint">Khách nhắn qua kênh nào của shop, để trả lời đúng tài khoản</p><p class="err" id="err-no-source"></p></div>
+              <div class="field full"><label for="no-address">Địa chỉ nhận hàng</label><textarea id="no-address" data-no="address" data-nokeep="1" rows="2">${esc(d.address)}</textarea>
+                <p class="hint">Có thể bổ sung sau, cần có trước khi giao</p></div>
+              ${fld('note', 'Ghi chú của khách', '', '', true)}
+              ${fld('file', 'Link file thiết kế', ' type="url" placeholder="Nếu có"', '', true)}
+            </div>
+          </section>
+          <section class="panel"><div class="panel-h"><h2>Sản phẩm</h2></div>
+            <div class="no-rows">${d.items.map(r => noRowHtml(db, r, d.items.length > 1)).join('')}</div>
+            <p class="err" id="err-no-items"></p>
+            <div class="actions"><button class="btn btn-quiet btn-sm" type="button" data-act="no-add">+ Thêm sản phẩm</button>
+              <button class="btn btn-quiet btn-sm" type="button" data-act="no-add-custom">+ Món ngoài danh sách</button></div>
+          </section>
+        </div>
+        <div class="stack">
+          <section class="panel no-pay"><div class="panel-h"><h2>Thanh toán</h2></div>
+            <div class="seg no-seg" role="group" aria-label="Cách thanh toán">${seg}</div>
+            <label class="check no-chk"><input type="checkbox" id="no-preship" data-nokeep="1"${d.preShip ? ' checked' : ''}>Khách chuyển khoản trước phí ship</label>
+            ${d.preShip ? money('shipFee', 'Phí ship', '') : ''}
+            ${edit ? money('paidAmt', 'Khách đã chuyển khoản', 'Tổng số tiền đã nhận của khách. Để trống nếu chưa nhận.')
+              : `<div class="field"><span class="lbl">Ảnh chuyển khoản (nếu khách đã gửi)</span>${proof}</div>`}
+            <div id="no-sum">${noSumHtml(db)}</div>
+            <div class="actions"><button class="btn btn-cta" type="submit"${d.busy ? ' disabled' : ''}>${d.busy ? 'Đang lưu…' : edit ? 'Lưu thay đổi' : 'Tạo đơn'}</button>
+              <button class="link-btn" type="button" data-act="no-cancel">Thôi</button></div>
+          </section>
+        </div>
+      </form>`;
+  }
+
+  function noRefresh() {
+    const db = P.load();
+    const box = document.getElementById('no-sum');
+    if (box) box.innerHTML = noSumHtml(db);
+    const b = app.querySelector('[data-act="no-pay"][data-v="dep"]');
+    if (b) b.textContent = 'Cọc ' + noTotals(db).dep + '%';
+  }
+
+  function noInput(el) {
+    const d = ui.no;
+    const k = el.dataset.no;
+    d[k] = el.value;
+    setErr('no-' + k, '');
+    if (k === 'name') setErr('no-social', '');
+    if (k === 'shipFee' || k === 'paidAmt') noRefresh();
+    if ((k === 'social' || k === 'phone') && !d.editId) {
+      const hit = noLookup(P.load(), k, el.value);
+      if (hit) {
+        ['name', 'phone', 'social', 'address'].forEach(f => {
+          if (f === k || String(d[f]).trim() || !hit[f]) return;
+          d[f] = f === 'phone' ? fmt.phone(hit[f]) : hit[f];
+          const x = document.getElementById('no-' + f);
+          if (x) x.value = d[f];
+        });
+        d.hit = 'Khách cũ: ' + (hit.name || 'chưa có tên') + ' · ' + hit.n + ' đơn trước. Đã điền sẵn các ô còn trống.';
+      } else if (k === 'social') d.hit = '';
+      const box = document.getElementById('no-hit');
+      if (box) box.textContent = d.hit || NO_HINT;
+    }
+  }
+
+  // Chọn sản phẩm hoặc loại: điền sẵn giá theo bảng giá hiện tại (vẫn sửa được)
+  function noPick(el) {
+    const r = ui.no.items.find(x => x.id === el.dataset.nr);
+    if (!r) return;
+    const db = P.load();
+    if (el.dataset.k === 'pid') {
+      r.pid = el.value;
+      const p = P.findProduct(db, r.pid);
+      const v = p && p.variants[0];
+      r.vid = v ? v.id : ''; r.variantName = v ? v.name : ''; r.price = v ? fmt.num(v.price) : '';
+    } else {
+      const p = P.findProduct(db, r.pid);
+      const v = p && p.variants.find(x => x.id === el.value);
+      r.vid = el.value;
+      if (v) { r.variantName = v.name; r.price = fmt.num(v.price); }
+    }
+    setErr('no-items', '');
+    render();
+  }
+
+  function noProof(file) {
+    if (!file) return;
+    if (!/^image\//.test(file.type)) { P.ui.toast('Chỉ nhận file ảnh.'); return; }
+    const d = ui.no;
+    d.uploading = true; render();
+    P.cust.uploadProof(file).then(path => {
+      d.proof = path;
+      d.proofPrev = URL.createObjectURL(file);
+    }, e => P.ui.toast(P.errText(e))).then(() => { d.uploading = false; if (ui.no === d) render(); });
+  }
+
+  async function saveNoForm() {
+    const d = ui.no;
+    if (!d || d.busy) return;
+    if (d.uploading) { P.ui.toast('Đợi ảnh chuyển khoản tải xong đã.'); return; }
+    const db = P.load();
+    ['no-social', 'no-source', 'no-phone', 'no-file', 'no-items', 'no-shipFee'].forEach(x => setErr(x, ''));
+    let first = null;
+    const bad = (id, msg) => { setErr(id, msg); if (!first) first = id; };
+    if (!d.social.trim() && !d.name.trim()) bad('no-social', 'Nhập link MXH hoặc họ tên để biết đơn của ai.');
+    if (!d.editId && !d.source) bad('no-source', 'Chọn khách nhắn qua kênh nào.');
+    if (d.phone.trim() && P.normPhone(d.phone).length < 9) bad('no-phone', 'Số điện thoại cần ít nhất 9 chữ số.');
+    if (d.file.trim() && !P.isUrl(d.file.trim())) bad('no-file', 'Link chưa đúng, cần bắt đầu bằng http.');
+    const rows = d.items.filter(r => (r.custom ? r.name.trim() : r.pid) || String(r.price).trim());
+    let rowErr = rows.length ? '' : 'Thêm ít nhất một sản phẩm.';
+    const items = rows.map(r => {
+      const p = r.custom ? null : P.findProduct(db, r.pid);
+      const qty = parseInt(String(r.qty).replace(/\D/g, ''), 10);
+      const price = P.parseNum(r.price);
+      if (!p && !(r.custom && r.name.trim())) rowErr = rowErr || 'Chọn sản phẩm hoặc nhập tên món cho từng dòng.';
+      else if (!(qty > 0)) rowErr = rowErr || 'Số lượng phải lớn hơn 0.';
+      else if (!(price >= 0)) rowErr = rowErr || 'Nhập đơn giá cho từng món.';
+      const v = p && p.variants.find(x => x.id === r.vid);
+      return { productId: p ? p.id : null, productName: p ? p.name : r.name.trim(), catId: p ? p.catId : null,
+        variantId: r.vid || null, variantName: v ? v.name : (p ? r.variantName : ''), price: Math.round(price || 0), qty: qty || 1 };
+    });
+    if (rowErr) bad('no-items', rowErr);
+    const t = noTotals(db);
+    if (d.preShip && !(t.ship > 0)) bad('no-shipFee', 'Nhập phí ship khách chuyển trước.');
+    if (first) {
+      const el = first === 'no-items' ? app.querySelector('.no-row select, .no-row input') : document.getElementById(first);
+      if (el) el.focus();
+      return;
+    }
+    const key = P.socialKey(d.social);
+    const info = {
+      name: d.name.trim() || (key ? '@' + key : 'Khách'), phone: d.phone, social: d.social.trim(), source: d.source,
+      address: d.address.trim(), note: d.note.trim(), file: d.file.trim(), items, payPct: t.pct, shipFee: t.ship
+    };
+    d.busy = true; render();
+    try {
+      if (d.editId) {
+        info.paid = P.parseNum(d.paidAmt) || 0;
+        const ok = P.update(x => { const o = P.findOrder(x, d.editId); if (o) P.act.updateOrder(x, o, info); return !!o; });
+        ui.no = null;
+        P.ui.toast(ok ? 'Đã lưu thay đổi của đơn.' : 'Không tìm thấy đơn này nữa.');
+        go('don-' + d.editId);
+      } else {
+        info.code = await P.cust.reserveCode();
+        info.proof = d.proof;
+        const o = P.update(x => P.act.createOrder(x, info));
+        ui.no = null;
+        P.ui.toast('Đã tạo đơn ' + o.id + '.');
+        go('don-' + o.id);
+      }
+    } catch (e) {
+      d.busy = false;
+      P.ui.toast(P.errText(e));
+      render();
+    }
   }
 
   // ==== Chi tiết đơn ====
@@ -513,6 +797,7 @@
       ${o.items.map(it => `<tr><td><span class="it-name">${esc(it.productName)}</span><small>${esc(it.variantName)}</small></td>
         <td class="r">${fmt.num(it.qty)} × ${fmt.vnd(it.price)}</td><td class="r"><b>${fmt.vnd(it.qty * it.price)}</b></td></tr>`).join('')}
       ${o.extraFee ? `<tr><td colspan="2">Phụ phí${o.extraNote ? `<small>${esc(o.extraNote)}</small>` : ''}</td><td class="r"><b>${fmt.vnd(o.extraFee)}</b></td></tr>` : ''}
+      ${o.shipFee ? `<tr><td colspan="2">Phí ship<small>Khách chuyển khoản trước</small></td><td class="r"><b>${fmt.vnd(o.shipFee)}</b></td></tr>` : ''}
     </tbody></table>
     <table class="money"><tbody><tr class="total"><td>Tổng</td><td>${fmt.vnd(m.total)}</td></tr></tbody></table>
     ${editable ? `<form id="fee-form" class="form-grid" style="margin-top:14px" novalidate>
@@ -524,16 +809,18 @@
 
   function infoPanel(o) {
     const rows = [
-      ['Người nhận', `${esc(o.name)} · <span class="copy-line" style="display:inline-flex"><b id="cp-phone">${esc(fmt.phone(o.phone))}</b><button class="copy-mini" type="button" data-copy-value="${esc(o.phone)}" data-copy-target="cp-phone">Sao chép</button></span>`],
+      ['Người nhận', o.phone ? `${esc(o.name)} · <span class="copy-line" style="display:inline-flex"><b id="cp-phone">${esc(fmt.phone(o.phone))}</b><button class="copy-mini" type="button" data-copy-value="${esc(o.phone)}" data-copy-target="cp-phone">Sao chép</button></span>`
+        : `${esc(o.name)} · <span class="warn-t">chưa có số điện thoại</span>`],
+      ['Nguồn đơn', esc(o.source || '')],
       ['Mạng xã hội', P.isUrl(o.social) ? `<a href="${esc(o.social)}" target="_blank" rel="noopener">${esc(o.social)}</a>` : esc(o.social)],
       ['Địa chỉ', esc([o.address, o.city].filter(Boolean).join(', '))],
       ['Ghi chú', esc(o.note)]
     ].filter(r => r[1]);
-    return `<section class="panel"><div class="panel-h"><h2>File thiết kế</h2></div>
+    return `${o.byShop && !o.file ? '' : `<section class="panel"><div class="panel-h"><h2>File thiết kế</h2></div>
         ${P.isUrl(o.file) ? `<p class="copy-line" style="overflow-wrap:anywhere"><a href="${esc(o.file)}" target="_blank" rel="noopener">${esc(o.file)}</a></p>
           <div class="actions" style="margin-top:10px"><a class="btn btn-ghost btn-sm" href="${esc(o.file)}" target="_blank" rel="noopener">Mở file</a>
           <button class="copy-mini" type="button" data-copy-value="${esc(o.file)}">Sao chép link</button></div>` : '<p class="note-box warn">Khách chưa gửi link file. Nhắn khách gửi qua khung tin nhắn.</p>'}
-      </section>
+      </section>`}
       <section class="panel"><div class="panel-h"><h2>Giao hàng</h2><button class="link-btn" type="button" data-act="customer-orders" data-id="${esc(o.customerId)}">Các đơn của khách này</button></div>
       <dl class="kv">${rows.map(r => `<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join('')}</dl></section>`;
   }
@@ -541,12 +828,10 @@
   function paymentPanel(o) {
     const m = P.money(o);
     const ok = '<span class="pill ok">Đã nhận</span>';
-    const rows = o.payPct >= 100
-      ? `<tr><td>Thanh toán 100% ${o.paid1 ? ok : ''}</td><td>${fmt.vnd(m.first)}</td></tr>
-         ${m.total > m.first ? `<tr><td>Phụ phí phát sinh ${o.balancePaid ? ok : ''}</td><td>${fmt.vnd(m.total - m.first)}</td></tr>` : ''}`
-      : `<tr><td>Đặt cọc ${o.payPct}% ${o.paid1 ? ok : ''}</td><td>${fmt.vnd(m.first)}</td></tr>
-         <tr><td>Thu khi giao hàng ${o.balancePaid ? ok : ''}</td><td>${fmt.vnd(m.total - m.first)}</td></tr>`;
-    return `<section class="panel"><div class="panel-h"><h2>Thanh toán</h2><span class="muted">Khách chọn ${esc(P.payLabel(o).toLowerCase())}</span></div><table class="money"><tbody>
+    const firstLbl = o.paid1 ? 'Khách đã chuyển' : (o.payPct >= 100 ? 'Thanh toán 100%' : o.payPct > 0 ? 'Đặt cọc ' + o.payPct + '%' : 'Phí ship trả trước') + (o.shipFee && o.payPct > 0 ? ' + phí ship' : '');
+    const rows = (m.first || o.payPct > 0 ? `<tr><td>${firstLbl} ${o.paid1 ? ok : ''}</td><td>${fmt.vnd(m.first)}</td></tr>` : '')
+      + (m.total > m.first ? `<tr><td>${o.payPct >= 100 && !o.byShop ? 'Phụ phí phát sinh' : 'Thu khi giao hàng'} ${o.balancePaid ? ok : ''}</td><td>${fmt.vnd(m.total - m.first)}</td></tr>` : '');
+    return `<section class="panel"><div class="panel-h"><h2>Thanh toán</h2><span class="muted">${o.byShop ? esc(P.payLabel(o)) : 'Khách chọn ' + esc(P.payLabel(o).toLowerCase())}</span></div><table class="money"><tbody>
       <tr><td>Tổng đơn</td><td>${fmt.vnd(m.total)}</td></tr>${rows}
       <tr class="total"><td>Còn phải thu</td><td>${fmt.vnd(m.remaining)}</td></tr>
     </tbody></table></section>`;
@@ -592,48 +877,16 @@
       <div style="margin-top:14px">${cancel}</div></section>`;
   }
 
-  function editOrderForm(db, o) {
-    const f = (id, label, value, attrs, full) =>
-      `<div class="field${full ? ' full' : ''}"><label for="${id}">${label}</label><input id="${id}" value="${esc(value || '')}" autocomplete="off"${attrs || ''} aria-describedby="err-${id}"><p class="err" id="err-${id}"></p></div>`;
-    const sub = o.items.reduce((a, it) => a + it.price * it.qty, 0);
-    const opts = P.payOptions(db.settings, sub).map(x => x.pct);
-    if (!opts.includes(o.payPct)) opts.push(o.payPct);
-    return `<form id="oe-form" class="panel lead" novalidate>
-      <div class="panel-h"><h2>Sửa đơn ${esc(o.id)}</h2><span class="muted">Mọi thay đổi được ghi vào lịch sử đơn</span></div>
-      <h3 class="sec-title">Khách hàng</h3>
-      <div class="form-grid">
-        ${f('oe-name', 'Họ tên', o.name)}
-        ${f('oe-phone', 'Số điện thoại', fmt.phone(o.phone), ' type="tel" inputmode="tel"')}
-        ${f('oe-social', 'Link mạng xã hội', o.social, ' type="url"', true)}
-        ${f('oe-address', 'Địa chỉ nhận hàng', o.address)}
-        <div class="field"><label for="oe-city">Tỉnh, thành</label><select id="oe-city">${P.DEST.concat(P.DEST.includes(o.city) ? [] : [o.city]).map(d => `<option${d === o.city ? ' selected' : ''}>${esc(d)}</option>`).join('')}</select></div>
-        ${f('oe-file', 'Link file thiết kế', o.file, ' type="url"', true)}
-        <div class="field full"><label for="oe-note">Ghi chú</label><textarea id="oe-note" rows="2">${esc(o.note || '')}</textarea></div>
-      </div>
-      <h3 class="sec-title">Sản phẩm</h3>
-      <div class="vrows">${o.items.map((it, i) => `<div class="vrow oe-row">
-        <div class="field"><span class="lbl">${esc(it.productName)}</span><span class="hint">${esc(it.variantName)}</span></div>
-        <div class="field"><label for="oe-qty-${i}">Số lượng</label><input id="oe-qty-${i}" value="${esc(it.qty)}" inputmode="numeric" autocomplete="off"></div>
-        <div class="field"><label for="oe-price-${i}">Đơn giá</label><div class="unit"><input id="oe-price-${i}" value="${esc(fmt.num(it.price))}" inputmode="numeric" autocomplete="off"><span>₫</span></div></div>
-      </div>`).join('')}</div>
-      <div class="form-grid" style="margin-top:14px">
-        <div class="field"><label for="oe-pay">Cách thanh toán</label><select id="oe-pay"${o.paid1 ? ' disabled' : ''}>${opts.map(p => `<option value="${p}"${p === o.payPct ? ' selected' : ''}>${p >= 100 ? 'Thanh toán 100% (CKF)' : 'Đặt cọc ' + p + '%'}</option>`).join('')}</select>
-          ${o.paid1 ? '<p class="hint">Khách đã chuyển tiền nên không đổi cách thanh toán được.</p>' : ''}</div>
-      </div>
-      <div class="actions"><button class="btn btn-cta btn-sm" type="submit">Lưu thay đổi</button><button class="link-btn" type="button" data-act="oe-cancel">Thôi</button></div>
-    </form>`;
-  }
-
   function viewOrder(db, id) {
     const o = P.findOrder(db, id);
     if (!o) return `<a class="back" href="#don-hang">← Đơn hàng</a><div class="panel empty"><h3>Không tìm thấy đơn ${esc(id)}</h3></div>`;
     return `<a class="back" href="#don-hang">← Đơn hàng</a>
       <div class="page-head"><div><p class="eyebrow">${esc(o.id)}</p><h1>${esc(P.orderTitle(o))}</h1>
         <p>${esc(o.name)} · Đặt ${fmt.dateTime(o.createdAt)}</p></div>
-        <div class="actions" style="margin-top:0">${P.pill(o, 'admin')}${ui.oEdit ? '' : '<button class="btn btn-ghost btn-sm" type="button" data-act="oe-open">Sửa đơn</button>'}</div></div>
+        <div class="actions" style="margin-top:0">${P.pill(o, 'admin')}<a class="btn btn-ghost btn-sm" href="#sua-don-${esc(o.id)}">Sửa đơn</a></div></div>
       ${stepper(o)}
       <div class="detail">
-        <div class="stack">${ui.oEdit ? editOrderForm(db, o) : ''}${nextPanel(db, o)}${itemsPanel(o)}${infoPanel(o)}</div>
+        <div class="stack">${nextPanel(db, o)}${itemsPanel(o)}${infoPanel(o)}</div>
         <div class="stack">${jobPanel(db, o)}${messagesPanel(db, o)}${paymentPanel(o)}${factoryPanel(db, o)}${historyPanel(o)}${morePanel(o)}</div>
       </div>`;
   }
@@ -1627,9 +1880,16 @@
       case 'status': ui.status = t.dataset.v; render(); return;
       case 'clear-customer': ui.customer = null; render(); return;
       case 'customer-orders': ui.customer = t.dataset.id; ui.status = 'all'; ui.cat = 'all'; ui.q = ''; go('don-hang'); return;
-      // Sửa đơn
-      case 'oe-open': ui.oEdit = true; lastRoute = ''; render(); { const n = document.getElementById('oe-name'); if (n) n.focus(); } return;
-      case 'oe-cancel': ui.oEdit = false; render(); return;
+      // Tạo / sửa đơn
+      case 'no-pay': if (ui.no) { ui.no.pay = t.dataset.v; render(); } return;
+      case 'no-add': case 'no-add-custom':
+        if (!ui.no) return;
+        ui.no.items.push(noRow(a === 'no-add-custom')); setErr('no-items', ''); render();
+        { const rs = app.querySelectorAll('.no-row'); const f = rs.length && rs[rs.length - 1].querySelector('select,input'); if (f) f.focus(); }
+        return;
+      case 'no-rm': if (ui.no && ui.no.items.length > 1) { ui.no.items = ui.no.items.filter(r => r.id !== t.dataset.id); render(); } return;
+      case 'no-proof-rm': if (ui.no) { ui.no.proof = ''; ui.no.proofPrev = ''; render(); } return;
+      case 'no-cancel': { const back = ui.no && ui.no.editId ? 'don-' + ui.no.editId : 'don-hang'; ui.no = null; go(back); return; }
       // Đơn in
       case 'j-new': ui.joq = ''; ui.jEdit = 'new'; ui.jDraft = null; ui.jPre = null; ui.jDel = null; render(); toTop(); return;
       case 'j-edit': ui.jEdit = t.dataset.id; ui.jDraft = null; ui.jDel = null; render(); toTop(); return;
@@ -1958,6 +2218,12 @@
     const el = e.target;
     const id = el.id;
     if (id === 'o-search' || id === 'p-search' || id === 'j-search' || id === 'jo-search' || id === 'np-search') { if (!e.isComposing) onSearch(el); return; }
+    if (el.dataset.no && ui.no) { noInput(el); return; }
+    if (el.dataset.nr && ui.no) {
+      const r = ui.no.items.find(x => x.id === el.dataset.nr);
+      if (r && el.tagName !== 'SELECT') { r[el.dataset.k] = el.value; noRefresh(); setErr('no-items', ''); }
+      return;
+    }
     if (el.dataset.jl || el.dataset.jf) { bindJob(el); updateJobOut(); setErr('j-lines', ''); return; }
     if (el.dataset.fe && ui.feDraft) {
       const k = el.dataset.fe;
@@ -1988,6 +2254,9 @@
     const el = e.target;
     const id = el.id;
     if (id === 'o-cat') { ui.cat = el.value; render(); return; }
+    if (el.dataset.nr && ui.no && el.tagName === 'SELECT') { noPick(el); return; }
+    if (id === 'no-preship' && ui.no) { ui.no.preShip = el.checked; render(); return; }
+    if (id === 'no-proof-file' && ui.no) { noProof(el.files && el.files[0]); el.value = ''; return; }
     if (id === 'p-state') { ui.pstate = el.value; render(); return; }
     // Chọn đơn để đổi trạng thái hàng loạt
     if (el.classList.contains('o-pick')) {
@@ -2116,6 +2385,8 @@
     const f = e.target;
     const val = id => (document.getElementById(id) || {}).value || '';
 
+    if (f.id === 'no-form') { saveNoForm(); return; }
+
     if (f.id === 'j-form') {
       const j = ui.jDraft;
       if (!j) return;
@@ -2199,26 +2470,6 @@
       P.update(d => P.act.saveJobFee(d, clean));
       ui.feEdit = null; ui.feDraft = null;
       done((isNew ? 'Đã thêm phụ phí ' : 'Đã lưu phụ phí ') + clean.name + '.');
-      return;
-    }
-
-    if (f.id === 'oe-form') {
-      const db = P.load();
-      const o = P.findOrder(db, route().id);
-      if (!o) return;
-      const data = {
-        name: val('oe-name').trim(), phone: val('oe-phone'), social: val('oe-social').trim(), address: val('oe-address').trim(),
-        city: val('oe-city'), file: val('oe-file').trim(), note: val('oe-note').trim(),
-        items: o.items.map((_, i) => ({ qty: P.parseNum(val('oe-qty-' + i)), price: P.parseNum(val('oe-price-' + i)) })),
-        payPct: +val('oe-pay') || o.payPct
-      };
-      setErr('oe-name', ''); setErr('oe-phone', '');
-      if (!data.name) { setErr('oe-name', 'Nhập họ tên.'); document.getElementById('oe-name').focus(); return; }
-      if (P.normPhone(data.phone).length < 9) { setErr('oe-phone', 'Số điện thoại cần ít nhất 9 chữ số.'); document.getElementById('oe-phone').focus(); return; }
-      withOrder((d, x) => P.act.editOrder(d, x, data));
-      ui.oEdit = false;
-      lastRoute = '';
-      done('Đã lưu thay đổi của đơn.');
       return;
     }
 
@@ -2424,11 +2675,26 @@
     }
   });
 
+  // Ảnh chuyển khoản ở form tạo đơn: dán (Ctrl+V) hoặc kéo thả
+  document.addEventListener('paste', e => {
+    if (!ui.no || route().view !== 'newOrder') return;
+    const f = Array.from((e.clipboardData && e.clipboardData.files) || []).find(x => /^image\//.test(x.type));
+    if (f) { e.preventDefault(); noProof(f); }
+  });
+  app.addEventListener('dragover', e => { const z = e.target.closest && e.target.closest('.no-drop'); if (z) { e.preventDefault(); z.classList.add('over'); } });
+  app.addEventListener('dragleave', e => { const z = e.target.closest && e.target.closest('.no-drop'); if (z) z.classList.remove('over'); });
+  app.addEventListener('drop', e => {
+    const z = e.target.closest && e.target.closest('.no-drop');
+    if (!z) return;
+    e.preventDefault();
+    noProof(e.dataTransfer && e.dataTransfer.files[0]);
+  });
+
   window.addEventListener('hashchange', () => {
     ui.drawer = false;
     ui.confirm = null; ui.fEdit = null; ui.cEdit = null; ui.cDel = null; ui.dataAsk = null;
     ui.lEdit = null; ui.lDraft = null; ui.lDel = null; ui.bulkAsk = false;
-    ui.jEdit = null; ui.jDraft = null; ui.jDel = null; ui.oEdit = false;
+    ui.jEdit = null; ui.jDraft = null; ui.jDel = null;
     ui.feEdit = null; ui.feDraft = null; ui.feDel = null; ui.look = null; ui.libDel = null; ui.libEdit = null; ui.gCustom = null;
     ui.imp = { open: false, url: '', busy: false, err: '', msg: '', found: [], picked: new Set() };
     if (route().view !== 'product') ui.prod = null;
