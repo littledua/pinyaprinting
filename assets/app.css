@@ -619,3 +619,23 @@ body{font-family:var(--font-body)}
 #no-sum .hint{margin-top:10px}
 @media (min-width:921px){.no-pay{position:sticky;top:20px}}
 .paid-form{margin-top:14px;padding-top:12px;border-top:1px dashed var(--rule)}
+
+/* Gộp theo dõi + tra kho */
+.tbl.jobs th.pick,.tbl.jobs td.pick{width:36px;padding-right:0}
+.tbl.jobs tr.picked td{background:var(--sky-wash)}
+.tbl.jobs tr.jgrp td{background:var(--sky-soft);padding:9px 14px;font-size:.9rem}
+.jgrp-in{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.jgrp-in .link-btn{margin-left:auto}
+.tbl.jobs tr.in-grp td:first-child{box-shadow:inset 3px 0 0 var(--sky-deep)}
+.tr-list{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
+.tr-list li{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;padding:9px 12px;border-radius:12px;background:var(--sky-wash)}
+.tr-list small{flex-basis:100%;color:var(--ink-soft)}
+.tr-list small.warn-t{color:var(--act-fg);font-weight:700}
+.grp-t{color:var(--accent-text);font-weight:700}
+.grp-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.grp-list li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+@media (max-width:760px){
+  .tbl.jobs td.pick{width:auto}
+  .tbl.jobs tr.in-grp td:first-child{box-shadow:none}
+  .tbl.jobs tr.in-grp{box-shadow:inset 3px 0 0 var(--sky-deep)}
+}

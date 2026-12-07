@@ -158,10 +158,15 @@
   }
   // Trạng thái đơn in tự suy ra: điền cân nặng = đã về kho; có mã vận đơn = đang về VN
   function jobStatus(j) {
-    if (+j.kg > 0) return { key: 'da_ve', label: 'Đã về kho', cls: 'ok' };
-    if (String(j.mvd || '').trim()) return { key: 'dang_ve', label: 'Đang về VN', cls: '' };
+    if (+j.kg > 0 || j.vnAt) return { key: 'da_ve', label: 'Đã về kho VN', cls: 'ok' };
+    if (j.cnAt) return { key: 've_tq', label: 'Đã về kho TQ', cls: '' };
+    if (String(j.mvd || '').trim()) return { key: 'dang_ve', label: 'Đang về kho TQ', cls: '' };
     return { key: 'dat_xuong', label: 'Đã đặt xưởng', cls: 'act' };
   }
+  // Mã vận đơn của một đơn in: nhiều kiện thì ghi cách nhau bằng dấu phẩy
+  const mvdCodes = mvd => [...new Set(String(mvd || '').split(/[,;\n]/).map(c => c.trim().toUpperCase()).filter(Boolean))];
+  // Các đơn cùng nhóm "gộp theo dõi" (đơn in hoặc đơn khách); chưa gộp thì chỉ có chính nó
+  const groupOf = (list, x) => x && x.groupId ? (list || []).filter(y => y.groupId === x.groupId) : (x ? [x] : []);
   function jobForOrder(db, orderId) {
     return (db.printJobs || []).find(j => (j.lines || []).some(l => l.orderId === orderId)) || null;
   }
@@ -977,6 +982,86 @@
         }
       });
       if (+j.rate > 0) db.settings.lastRate = +j.rate; // nhớ tỷ giá lần gần nhất để điền sẵn
+      // Đơn in đã gộp theo dõi: mã vận đơn dùng chung cho cả nhóm
+      if (saved.groupId) groupOf(db.printJobs, saved).forEach(x => { x.mvd = saved.mvd; });
+    },
+    // Gộp theo dõi: các đơn in giữ tỷ giá, sản phẩm, cân nặng riêng; dùng chung mã vận đơn và trạng thái kho
+    groupJobs(db, ids, mvd) {
+      const js = (db.printJobs || []).filter(j => ids.includes(j.id));
+      if (js.length < 2) return 0;
+      const gid = (js.find(j => j.groupId) || {}).groupId || uid('kg');
+      const all = new Set(js.map(j => j.groupId).filter(Boolean));
+      const members = (db.printJobs || []).filter(j => ids.includes(j.id) || all.has(j.groupId));
+      const pickMax = k => members.map(j => j[k]).filter(Boolean).sort().pop() || null;
+      const cnAt = pickMax('cnAt'), vnAt = pickMax('vnAt');
+      members.forEach(j => {
+        j.groupId = gid;
+        if (mvd != null) j.mvd = mvd;
+        if (cnAt) j.cnAt = cnAt;
+        if (vnAt) j.vnAt = vnAt;
+      });
+      return members.length;
+    },
+    ungroupJobs(db, gid) {
+      (db.printJobs || []).forEach(j => { if (j.groupId === gid) delete j.groupId; });
+    },
+    // Kết quả tra kho → đơn in. Trạng thái chỉ đi tới. Kiện dùng chung cho nhiều đơn in thì chỉ ghi cân cả kiện
+    // (trackKg) để shop tự chia; kiện riêng thì điền luôn cân nặng nếu đơn chưa có.
+    applyTrack(db, results) {
+      const by = new Map(results.map(r => [String(r.code).toUpperCase(), r]));
+      const jobs = (db.printJobs || []).filter(j => mvdCodes(j.mvd).length);
+      const uses = new Map();
+      jobs.forEach(j => mvdCodes(j.mvd).forEach(c => uses.set(c, (uses.get(c) || 0) + 1)));
+      const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+      const out = [];
+      jobs.forEach(j => {
+        const cs = mvdCodes(j.mvd);
+        const rs = cs.map(c => by.get(c));
+        if (rs.some(r => !r)) return;
+        const before = jobStatus(j).label;
+        const notes = [];
+        rs.forEach(r => {
+          const who = cs.length > 1 ? 'Kiện ' + r.code + ': ' : '';
+          if (r.error) notes.push(who + 'lỗi khi tra (' + r.error + ')');
+          else if (!r.found) notes.push(who + 'kho chưa có mã này (chưa khai báo hoặc hàng chưa nhập kho TQ)');
+          else if (r.unknown) notes.push(who + 'chưa hiểu trạng thái “' + r.status + '”, giữ nguyên');
+        });
+        const reached = Math.min.apply(null, rs.map(r => +r.level || 0));
+        const lastDate = k => { const ds = rs.map(r => r[k]); return ds.every(Boolean) ? ds.sort().pop() : null; };
+        if (reached >= 1) j.cnAt = lastDate('cn_date') || j.cnAt || today;
+        if (reached >= 2) j.vnAt = lastDate('vn_date') || j.vnAt || today;
+        j.trackStatus = rs.map(r => (cs.length > 1 ? r.code + ': ' : '') + (r.status || 'chưa có')).join(' · ');
+        j.trackAt = Date.now();
+        const weighed = rs.filter(r => r.weight_kg != null && +r.weight_kg > 0);
+        if (weighed.length) {
+          const kg = Math.round(weighed.reduce((a, r) => a + +r.weight_kg, 0) * 1000) / 1000;
+          if (cs.some(c => uses.get(c) > 1)) { j.trackKg = kg; notes.push('Kho cân cả kiện ' + fmt.num(kg) + ' kg: chia cho từng đơn rồi nhập cân'); }
+          else if (!(+j.kg > 0)) j.kg = kg;
+        }
+        const after = jobStatus(j).label;
+        out.push({ id: j.id, code: j.code, mvd: j.mvd, before, after, carrier: j.trackStatus, note: notes.join('. ') });
+      });
+      return out;
+    },
+    // Gộp theo dõi đơn khách: tiền vẫn tính riêng, các bước gửi hàng làm một lần cho cả nhóm
+    groupOrders(db, ids) {
+      const os = db.orders.filter(o => ids.includes(o.id));
+      if (os.length < 2) return 0;
+      const gid = (os.find(o => o.groupId) || {}).groupId || uid('gd');
+      const all = new Set(os.map(o => o.groupId).filter(Boolean));
+      const members = db.orders.filter(o => ids.includes(o.id) || all.has(o.groupId));
+      members.forEach(o => {
+        if (o.groupId !== gid) { o.groupId = gid; log(o, 'Gộp theo dõi với ' + members.filter(x => x !== o).map(x => x.id).join(', '), 'admin'); }
+      });
+      return members.length;
+    },
+    ungroupOrder(db, o) {
+      const gid = o.groupId;
+      if (!gid) return;
+      delete o.groupId;
+      log(o, 'Tách khỏi nhóm gộp theo dõi', 'admin');
+      const rest = db.orders.filter(x => x.groupId === gid);
+      if (rest.length === 1) delete rest[0].groupId;
     },
     deletePrintJob(db, id) {
       db.printJobs = (db.printJobs || []).filter(j => j.id !== id);
@@ -1428,6 +1513,20 @@
 
   // Lấy ảnh từ link bài đăng: máy chủ (Edge Function import-images) tìm ảnh trong trang, rồi tải ảnh đã chọn về kho ảnh.
   // Link nguồn chỉ dùng lúc lấy, không được lưu vào sản phẩm.
+  // Nút "Cập nhật từ kho": máy chủ tra mã vận đơn trên trang kho Tuấn Việt (Edge Function carrier-track)
+  async function carrierTrack(codes) {
+    if (!CLOUD || !adminOk) throw new Error('Cần đăng nhập quản trị và nối máy chủ mới tra kho được (chế độ chạy thử không tra được).');
+    const { data, error } = await sb.functions.invoke('carrier-track', { body: { codes } });
+    if (error) {
+      let msg = errText(error);
+      const st = error.context && error.context.status;
+      if (st === 404) msg = 'Máy chủ chưa cài chức năng tra kho.';
+      try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch (e) {}
+      throw new Error(msg);
+    }
+    if (data && data.error) throw new Error(data.error);
+    return (data && data.results) || [];
+  }
   async function callImageFn(body) {
     if (!CLOUD || !adminOk) throw new Error('Cần đăng nhập quản trị và nối máy chủ để lấy ảnh từ link.');
     const { data, error } = await sb.functions.invoke('import-images', { body });
@@ -1611,7 +1710,7 @@
     BRAND, INKS, STATUSES, STATUS_ORDER, STAGES, SHIP_METHODS, SHIP_STAGES, CITIES, DEST, DAY: D,
     fmt, esc, uid, isUrl, normPhone, parseNum, slugify, priceRange, soldCount,
     depositRate, payOptions, payLabel, money, shipQuote, rateLabel, shortSocial, socialKey,
-    lineCost, jobCost, jobStatus, jobForOrder, needsPrint, printable, expectedDone, expectedArrival, orderTitle, orderQty,
+    lineCost, jobCost, jobStatus, mvdCodes, groupOf, carrierTrack, jobForOrder, needsPrint, printable, expectedDone, expectedArrival, orderTitle, orderQty,
     adminNeeds, customerNeeds, pill, pillClass, catTag, thumb,
     load, update, reset, clearDemo, onChange, getSession, setSession,
     getCart, setCart, addToCart, cartLines, getTrack, setTrack, ordersByPhone,

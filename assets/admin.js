@@ -24,7 +24,8 @@
     feEdit: null, feDraft: null, feDel: null,
     gCustom: null, libDel: null, libEdit: null, joq: '', npq: '',
     imp: { open: false, url: '', busy: false, err: '', msg: '', found: [], picked: new Set() },
-    no: null
+    no: null,
+    jPicked: new Set(), track: { busy: false, res: null, err: '' }
   };
   try { JSON.parse(localStorage.getItem('pinya-nav') || '[]').forEach(k => ui.navOpen.add(k)); } catch (e) {}
   let lastRoute = '';
@@ -377,7 +378,7 @@
       const items = o.items.map(it => `<span class="it-line">${esc(it.productName)} <b>× ${fmt.num(it.qty)}</b></span>`).join('');
       return `<tr data-href="#don-${esc(o.id)}"${on ? ' class="picked"' : ''}>
         <td class="pick"><input type="checkbox" class="o-pick" data-nokeep="1" data-id="${esc(o.id)}"${on ? ' checked' : ''} aria-label="Chọn đơn ${esc(o.id)}"></td>
-        <td class="id"><a href="#don-${esc(o.id)}">${esc(o.id)}</a>${o.unreadAdmin ? '<span class="dot-new" title="Tin nhắn mới"></span>' : ''}<span class="sub">${fmt.date(o.createdAt)}</span></td>
+        <td class="id"><a href="#don-${esc(o.id)}">${esc(o.id)}</a>${o.unreadAdmin ? '<span class="dot-new" title="Tin nhắn mới"></span>' : ''}<span class="sub">${fmt.date(o.createdAt)}</span>${o.groupId ? `<span class="sub grp-t">Gộp · ${P.groupOf(db.orders, o).length} đơn</span>` : ''}</td>
         <td class="cust"><b>${esc(o.name)}</b><span class="sub">${esc(fmt.phone(o.phone))}${soc ? ' · ' + (P.isUrl(o.social) ? `<a class="soc" href="${esc(o.social)}" target="_blank" rel="noopener" title="${esc(o.social)}">${esc(soc)}</a>` : `<span class="soc">${esc(soc)}</span>`) : ''}</span></td>
         <td>${P.pill(o, 'admin')}${needs.length ? `<span class="sub${needs[0] === 'Chưa đặt in' ? ' warn-t' : ''}">${esc(needs[0])}</span>` : ''}${job ? `<span class="sub">In: ${esc(job.code)} · ${esc(P.jobStatus(job).label)}</span>` : ''}</td>
         <td class="items-cell">${items}</td>
@@ -405,7 +406,7 @@
           <select id="bulk-status" data-nokeep="1">${STATUS_ORDER.map(s => `<option value="${s}"${s === ui.bulkTo ? ' selected' : ''}>Chuyển sang: ${STATUSES[s].admin}</option>`).join('')}</select>
           ${ui.bulkAsk ? `<span class="bulk-ask">Đổi ${nPick} đơn sang “${esc(STATUSES[ui.bulkTo].admin)}”?</span>
             <button class="btn btn-cta btn-sm" type="button" data-act="bulk-yes">Đồng ý</button><button class="btn btn-quiet btn-sm" type="button" data-act="bulk-no">Thôi</button>`
-            : `<button class="btn btn-cta btn-sm" type="button" data-act="bulk-ask">Áp dụng</button><button class="link-btn" type="button" data-act="bulk-clear">Bỏ chọn</button>`}
+            : `<button class="btn btn-cta btn-sm" type="button" data-act="bulk-ask">Áp dụng</button>${nPick >= 2 ? '<button class="btn btn-ghost btn-sm" type="button" data-act="o-merge">Gộp theo dõi</button>' : ''}<button class="link-btn" type="button" data-act="bulk-clear">Bỏ chọn</button>`}
         </div>` : ''}`
       : '<div class="panel empty"><h3>Không có đơn phù hợp</h3><p>Thử bỏ bớt bộ lọc hoặc từ khóa tìm kiếm.</p></div>'}`;
   }
@@ -883,6 +884,25 @@
       <div style="margin-top:14px">${cancel}</div></section>`;
   }
 
+  function groupPanel(db, o) {
+    const mates = P.groupOf(db.orders, o).filter(x => x !== o);
+    if (!o.groupId || !mates.length) return '';
+    return `<section class="panel"><div class="panel-h"><h2>Gộp theo dõi</h2><span class="muted">${mates.length + 1} đơn</span></div>
+      <ul class="grp-list">${mates.map(x => `<li><a href="#don-${esc(x.id)}">${esc(x.id)}</a> <span class="muted">${esc(P.orderTitle(x))}</span> ${P.pill(x, 'admin')}</li>`).join('')}</ul>
+      <p class="hint">Gửi hàng, cập nhật chặng và "Đã giao" làm ở đơn này sẽ áp dụng luôn cho các đơn cùng trạng thái trong nhóm. Tiền mỗi đơn vẫn tính riêng.</p>
+      <div class="actions"><button class="btn btn-quiet btn-sm" type="button" data-act="o-ungroup">Tách đơn này khỏi nhóm</button></div></section>`;
+  }
+
+  // Thao tác gửi hàng: áp dụng cho cả nhóm gộp (các đơn cùng trạng thái với đơn đang xem)
+  function withGroup(fn) {
+    return withOrder((d, o) => {
+      const mates = P.groupOf(d.orders, o).filter(x => x.status === o.status);
+      mates.forEach(x => fn(d, x));
+      return mates.length;
+    }) || 0;
+  }
+  const grpMsg = (msg, n) => msg + (n > 1 ? ' (' + n + ' đơn trong nhóm)' : '');
+
   function viewOrder(db, id) {
     const o = P.findOrder(db, id);
     if (!o) return `<a class="back" href="#don-hang">← Đơn hàng</a><div class="panel empty"><h3>Không tìm thấy đơn ${esc(id)}</h3></div>`;
@@ -893,7 +913,7 @@
       ${stepper(o)}
       <div class="detail">
         <div class="stack">${nextPanel(db, o)}${itemsPanel(o)}${infoPanel(o)}</div>
-        <div class="stack">${jobPanel(db, o)}${messagesPanel(db, o)}${paymentPanel(o)}${factoryPanel(db, o)}${historyPanel(o)}${morePanel(o)}</div>
+        <div class="stack">${groupPanel(db, o)}${jobPanel(db, o)}${messagesPanel(db, o)}${paymentPanel(o)}${factoryPanel(db, o)}${historyPanel(o)}${morePanel(o)}</div>
       </div>`;
   }
 
@@ -1437,13 +1457,33 @@
     ui.npPicked = new Set([...ui.npPicked].filter(id => noPrint.some(o => o.id === id)));
     const npShown = noPrint.filter(o => ui.npPicked.has(o.id) || orderMatches(o, ui.npq));
 
-    const rows = list.map(j => {
+    // Đơn in gộp theo dõi đứng cạnh nhau, có dòng tiêu đề nhóm
+    ui.jPicked = new Set([...ui.jPicked].filter(id => list.some(j => j.id === id)));
+    const fmtD = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) : '';
+    const done = new Set();
+    const ordered = [];
+    list.forEach(j => {
+      if (done.has(j.id)) return;
+      const mates = j.groupId ? list.filter(x => x.groupId === j.groupId) : [j];
+      if (mates.length > 1) ordered.push({ head: j.groupId, mates });
+      mates.forEach(x => { done.add(x.id); ordered.push({ j: x, grp: mates.length > 1 }); });
+    });
+    const rows = ordered.map(({ j, head, mates, grp }) => {
+      if (head) {
+        const tk = mates.map(x => +x.trackKg || 0).find(Boolean);
+        const split = sum(mates, x => +x.kg || 0);
+        return `<tr class="jgrp"><td colspan="10"><span class="jgrp-in"><b>Kiện gộp · ${mates.length} đơn in</b>${mates[0].mvd ? ' · ' + esc(mates[0].mvd) : ''}
+          ${tk ? `<span class="muted">· Kho cân cả kiện <b>${fmt.num(tk)} kg</b>${split ? ', đã chia ' + fmt.num(Math.round(split * 1000) / 1000) + ' kg' : ', nhập cân từng đơn bên dưới'}</span>` : ''}
+          <button class="link-btn" type="button" data-act="j-ungroup" data-g="${esc(head)}">Tách nhóm</button></span></td></tr>`;
+      }
       const c = P.jobCost(j);
       const w = whOf(j.whId);
       const sq = P.shipQuote(w, j.kg);
       const st = P.jobStatus(j);
       const orderIds = [...new Set((j.lines || []).map(l => l.orderId))];
-      return `<tr>
+      const on = ui.jPicked.has(j.id);
+      return `<tr class="${grp ? 'in-grp' : ''}${on ? ' picked' : ''}">
+        <td class="pick"><input type="checkbox" class="j-pick" data-nokeep="1" data-id="${esc(j.id)}"${on ? ' checked' : ''} aria-label="Chọn đơn in ${esc(j.code || '')}"></td>
         <td data-label="Đơn in"><b>${esc(j.code || '')}</b>${j.demo ? '<span class="tag-demo">Mẫu</span>' : ''}
           ${j.mvd ? `<span class="sub"><span id="mvd-${esc(j.id)}">${esc(j.mvd)}</span> <button class="copy-mini" type="button" data-copy-value="${esc(j.mvd)}" data-copy-target="mvd-${esc(j.id)}">Chép</button></span>` : '<span class="sub">Chưa có mã vận đơn</span>'}</td>
         <td data-label="Đơn khách">${orderIds.map(id => `<a class="jlink" href="#don-${esc(id)}">${esc(id)}</a>`).join('')}</td>
@@ -1452,7 +1492,9 @@
         <td data-label="Quy đổi VNĐ" class="r"><b>${fmt.vnd(c.totalVnd)}</b><span class="sub">¥${fmt.num(c.totalCny)}</span></td>
         <td data-label="Cân nặng" class="r"><div class="unit kg-cell"><input class="jkg" data-id="${esc(j.id)}" data-nokeep="1" inputmode="decimal" autocomplete="off" value="${+j.kg > 0 ? esc(fmt.num(j.kg)) : ''}" placeholder="Chưa về" aria-label="Cân nặng ${esc(j.code || '')}"><span>kg</span></div></td>
         <td data-label="Kho trung chuyển">${w ? esc(w.name) : '<span class="muted">Chưa chọn</span>'}${sq && sq.ok ? `<span class="sub">Ship ${fmt.vnd(sq.cost)}</span>` : ''}${P.jobFeeTotal(db, j.id) ? `<span class="sub">Phụ phí chia ${fmt.vnd(P.jobFeeTotal(db, j.id))}</span>` : ''}</td>
-        <td data-label="Trạng thái"><span class="pill ${st.cls}">${esc(st.label)}</span></td>
+        <td data-label="Trạng thái"><span class="pill ${st.cls}">${esc(st.label)}</span>
+          ${j.cnAt || j.vnAt ? `<span class="sub">${j.cnAt ? 'Kho TQ ' + fmtD(j.cnAt) : ''}${j.cnAt && j.vnAt ? ' · ' : ''}${j.vnAt ? 'Kho VN ' + fmtD(j.vnAt) : ''}</span>` : ''}
+          ${j.trackStatus ? `<span class="sub" title="Tra lúc ${esc(fmt.dateTime(j.trackAt))}">Kho ghi: ${esc(j.trackStatus)}</span>` : ''}</td>
         <td class="r">${ui.jDel === j.id
           ? `<button class="btn btn-danger btn-xs" type="button" data-act="j-del-yes" data-id="${esc(j.id)}">Xóa</button> <button class="link-btn" type="button" data-act="j-del-no">Thôi</button>`
           : `<button class="btn btn-quiet btn-xs" type="button" data-act="j-edit" data-id="${esc(j.id)}">Sửa</button> <button class="link-btn" type="button" data-act="j-del-ask" data-id="${esc(j.id)}">Xóa</button>`}</td>
@@ -1482,12 +1524,51 @@
       </div>
       ${noPrintBox}
       <div class="toolbar"><label class="sr-only" for="j-search">Tìm đơn in</label>
-        <input class="search" id="j-search" type="search" placeholder="Tìm mã đơn in, mã vận đơn, mã đơn khách, sản phẩm…" value="${esc(ui.jq)}" autocomplete="off"></div>
+        <input class="search" id="j-search" type="search" placeholder="Tìm mã đơn in, mã vận đơn, mã đơn khách, sản phẩm…" value="${esc(ui.jq)}" autocomplete="off">
+        <button class="btn btn-ghost btn-sm" type="button" data-act="j-track"${ui.track.busy ? ' disabled' : ''}>${ui.track.busy ? 'Đang tra kho…' : 'Cập nhật từ kho'}</button></div>
+      ${trackPanel()}
       ${list.length ? `<div class="tbl-wrap tbl-scroll"><table class="tbl jobs">
-        <thead><tr><th>Đơn in</th><th>Đơn khách</th><th>Sản phẩm</th><th class="r">Tỷ giá</th><th class="r">Quy đổi VNĐ</th><th class="r">Cân nặng</th><th>Kho trung chuyển</th><th>Trạng thái</th><th><span class="sr-only">Thao tác</span></th></tr></thead>
-        <tbody>${rows}</tbody></table></div>`
+        <thead><tr><th class="pick"><span class="sr-only">Chọn</span></th><th>Đơn in</th><th>Đơn khách</th><th>Sản phẩm</th><th class="r">Tỷ giá</th><th class="r">Quy đổi VNĐ</th><th class="r">Cân nặng</th><th>Kho trung chuyển</th><th>Trạng thái</th><th><span class="sr-only">Thao tác</span></th></tr></thead>
+        <tbody>${rows}</tbody></table></div>${jobBulk(db)}`
       : `<div class="panel empty"><h3>${jobs.length ? 'Không có đơn in phù hợp' : 'Chưa có đơn in nào'}</h3><p>${jobs.length ? 'Thử từ khóa khác.' : 'Chọn các đơn khách đã thanh toán ở trên để tạo đơn in.'}</p></div>`}
       ${feePanel(db)}`;
+  }
+
+  function trackPanel() {
+    const t = ui.track;
+    if (!t.res && !t.err) return '';
+    const changed = t.res ? t.res.filter(r => r.before !== r.after).length : 0;
+    return `<section class="panel lead track-res" style="margin-bottom:14px"><div class="panel-h"><h2>Kết quả tra kho</h2><button class="link-btn" type="button" data-act="j-track-close">Đóng</button></div>
+      ${t.err ? `<p class="note-box warn">${esc(t.err)}</p>` : `<p class="muted">Đã tra ${t.res.length} đơn in · ${changed} đơn đổi trạng thái.</p>
+      <ul class="tr-list">${t.res.map(r => `<li><b>${esc(r.code || '')}</b> <span class="muted">${esc(r.mvd)}</span>
+        <span>${r.before === r.after ? esc(r.after) : esc(r.before) + ' → <b>' + esc(r.after) + '</b>'}</span>
+        ${r.carrier ? `<small>Kho ghi: ${esc(r.carrier)}</small>` : ''}${r.note ? `<small class="warn-t">${esc(r.note)}</small>` : ''}</li>`).join('')}</ul>`}
+    </section>`;
+  }
+
+  function jobBulk(db) {
+    const n = ui.jPicked.size;
+    if (!n) return '';
+    const js = (db.printJobs || []).filter(j => ui.jPicked.has(j.id));
+    const mvds = [...new Set(js.map(j => String(j.mvd || '').trim()).filter(Boolean))];
+    return `<div class="bulk" role="region" aria-label="Gộp đơn in"><b>Đã chọn ${n} đơn in</b>
+      ${n >= 2 && mvds.length > 1 ? `<label class="sr-only" for="j-merge-mvd">Mã vận đơn chung</label><select id="j-merge-mvd" data-nokeep="1">${mvds.map(m => `<option>${esc(m)}</option>`).join('')}</select>` : ''}
+      ${n >= 2 ? '<button class="btn btn-cta btn-sm" type="button" data-act="j-merge">Gộp theo dõi</button>' : '<span class="muted">Chọn thêm đơn để gộp</span>'}
+      <button class="link-btn" type="button" data-act="j-pick-clear">Bỏ chọn</button></div>`;
+  }
+
+  async function runTrack() {
+    const db = P.load();
+    const need = (db.printJobs || []).filter(j => P.mvdCodes(j.mvd).length && !(+j.kg > 0 || (j.vnAt && j.trackKg)));
+    const codes = [...new Set([].concat(...need.map(j => P.mvdCodes(j.mvd))))];
+    if (!codes.length) { P.ui.toast('Không có đơn in nào đang chờ về (cần có mã vận đơn, chưa nhập cân).'); return; }
+    ui.track = { busy: true, res: null, err: '' }; render();
+    try {
+      const results = await P.carrierTrack(codes);
+      ui.track.res = P.update(d => P.act.applyTrack(d, results));
+    } catch (e) { ui.track.err = P.errText(e); }
+    ui.track.busy = false;
+    render();
   }
 
   // ==== Phụ phí đơn in: chia một khoản chi chung theo cân nặng từng đơn in ====
@@ -2046,11 +2127,30 @@
         const tracking = document.getElementById('sh-track').value.trim();
         const wh = document.getElementById('sh-wh').value;
         const kg = P.parseNum(document.getElementById('sh-kg').value) || 0;
-        withOrder((d, o) => P.act.startShipping(d, o, method, tracking, wh, kg));
-        done('Đã chuyển sang vận chuyển.'); toTop(); return;
+        const n = withGroup((d, o) => P.act.startShipping(d, o, method, tracking, wh, kg));
+        done(grpMsg('Đã chuyển sang vận chuyển.', n)); toTop(); return;
       }
-      case 'ship-next': withOrder((d, o) => P.act.setShipStage(d, o, Math.min(3, (o.shipping ? o.shipping.stage : 0) + 1))); done('Đã cập nhật vị trí hàng.'); return;
-      case 'delivered': withOrder((d, o) => P.act.markDelivered(d, o)); done('Đã đánh dấu giao hàng.'); toTop(); return;
+      case 'ship-next': { const n = withGroup((d, o) => P.act.setShipStage(d, o, Math.min(3, (o.shipping ? o.shipping.stage : 0) + 1))); done(grpMsg('Đã cập nhật vị trí hàng.', n)); return; }
+      case 'delivered': { const n = withGroup((d, o) => P.act.markDelivered(d, o)); done(grpMsg('Đã đánh dấu giao hàng.', n)); toTop(); return; }
+      case 'o-ungroup': withOrder((d, o) => P.act.ungroupOrder(d, o)); done('Đã tách đơn khỏi nhóm.'); return;
+      case 'o-merge': {
+        const n = P.update(d => P.act.groupOrders(d, [...ui.picked]));
+        ui.picked = new Set(); ui.bulkAsk = false;
+        done(n ? 'Đã gộp theo dõi ' + n + ' đơn.' : 'Chọn ít nhất 2 đơn để gộp.'); return;
+      }
+      case 'j-track': runTrack(); return;
+      case 'j-track-close': ui.track = { busy: false, res: null, err: '' }; render(); return;
+      case 'j-pick-clear': ui.jPicked = new Set(); render(); return;
+      case 'j-merge': {
+        const sel = document.getElementById('j-merge-mvd');
+        const js = (db.printJobs || []).filter(j => ui.jPicked.has(j.id));
+        const mvds = [...new Set(js.map(j => String(j.mvd || '').trim()).filter(Boolean))];
+        const mvd = sel ? sel.value : mvds.length === 1 ? mvds[0] : null;
+        const n = P.update(d => P.act.groupJobs(d, [...ui.jPicked], mvd));
+        ui.jPicked = new Set();
+        done('Đã gộp theo dõi ' + n + ' đơn in.'); return;
+      }
+      case 'j-ungroup': P.update(d => P.act.ungroupJobs(d, t.dataset.g)); done('Đã tách nhóm.'); return;
       case 'balance-ok': withOrder((d, o) => P.act.confirmBalance(d, o)); done('Đơn đã thu đủ.'); return;
       case 'reopen': withOrder((d, o) => P.act.reopen(d, o)); done('Đã mở lại đơn.'); return;
       case 'set-status': {
@@ -2265,6 +2365,10 @@
     if (id === 'no-proof-file' && ui.no) { noProof(el.files && el.files[0]); el.value = ''; return; }
     if (id === 'p-state') { ui.pstate = el.value; render(); return; }
     // Chọn đơn để đổi trạng thái hàng loạt
+    if (el.classList.contains('j-pick')) {
+      if (el.checked) ui.jPicked.add(el.dataset.id); else ui.jPicked.delete(el.dataset.id);
+      render(); return;
+    }
     if (el.classList.contains('o-pick')) {
       if (el.checked) ui.picked.add(el.dataset.id); else ui.picked.delete(el.dataset.id);
       ui.bulkAsk = false; render(); return;
