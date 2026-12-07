@@ -834,7 +834,13 @@
     return `<section class="panel"><div class="panel-h"><h2>Thanh toán</h2><span class="muted">${o.byShop ? esc(P.payLabel(o)) : 'Khách chọn ' + esc(P.payLabel(o).toLowerCase())}</span></div><table class="money"><tbody>
       <tr><td>Tổng đơn</td><td>${fmt.vnd(m.total)}</td></tr>${rows}
       <tr class="total"><td>Còn phải thu</td><td>${fmt.vnd(m.remaining)}</td></tr>
-    </tbody></table></section>`;
+    </tbody></table>
+    ${o.status === 'huy' ? '' : `<form id="paid-form" class="paid-form" novalidate>
+      <div class="field"><label for="paid-amt">Khách đã chuyển khoản (tổng)</label>
+        <div class="composer" style="margin-top:0"><div class="unit" style="flex:1"><input id="paid-amt" inputmode="numeric" autocomplete="off" value="${m.paid ? esc(fmt.num(m.paid)) : ''}" placeholder="0"><span>₫</span></div>
+        <button class="btn btn-quiet btn-sm" type="submit">Lưu</button></div>
+        <p class="hint">Sửa khi nhận thêm tiền hoặc nhập nhầm. Để trống nếu chưa nhận.</p></div>
+    </form>`}</section>`;
   }
 
   function factoryPanel(db, o) {
@@ -2386,6 +2392,12 @@
     const val = id => (document.getElementById(id) || {}).value || '';
 
     if (f.id === 'no-form') { saveNoForm(); return; }
+    if (f.id === 'paid-form') {
+      const v = P.parseNum(val('paid-amt')) || 0;
+      withOrder((d, x) => P.act.setPaid(d, x, v));
+      done('Đã lưu số tiền khách đã chuyển.');
+      return;
+    }
 
     if (f.id === 'j-form') {
       const j = ui.jDraft;

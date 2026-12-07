@@ -1011,14 +1011,21 @@
         variantId: it.variantId || null, variantName: it.variantName || '', price: Math.round(+it.price || 0), qty: Math.round(+it.qty || 1) }));
       const prods = o.items.map(it => findProduct(db, it.productId)).filter(Boolean);
       if (prods.length) o.leadDays = Math.max.apply(null, prods.map(p => +p.leadDays || 7));
+      const paidBefore = money(o).paid;
       o.payPct = info.payPct;
       o.shipFee = Math.round(+info.shipFee || 0);
-      const paidBefore = money(o).paid;
-      const paid = Math.max(0, Math.round(+info.paid || 0));
+      log(o, 'Shop sửa đơn', 'admin');
+      act.setPaid(db, o, info.paid, paidBefore);
+    },
+    // Tổng số tiền khách đã chuyển. Đơn đang chờ thanh toán mà nhận đủ lần đầu thì chuyển sang làm.
+    setPaid(db, o, amount, before) {
+      const now = Date.now();
+      if (before == null) before = money(o).paid;
+      const paid = Math.max(0, Math.round(+amount || 0));
       o.paid1 = false; o.paid1Amount = null; o.balancePaid = false;
-      const m = money(o); // m.first: số tiền lần đầu theo cách thanh toán mới
+      const m = money(o); // m.first: số tiền lần đầu theo cách thanh toán hiện tại
       if (paid > 0) { o.paid1 = true; o.paid1Amount = paid; o.balancePaid = paid >= m.total; }
-      log(o, 'Shop sửa đơn' + (paid !== paidBefore ? ', số tiền khách đã chuyển: ' + fmt.vnd(paid) : ''), 'admin');
+      if (paid !== before) log(o, 'Cập nhật số tiền khách đã chuyển: ' + fmt.vnd(paid), 'admin');
       if (o.status === 'cho_coc' && (paid > 0 ? paid >= m.first : !m.first)) {
         o.status = 'san_xuat'; o.produceStart = o.produceStart || now; o.paidNotice = null;
         log(o, 'Chuyển sang “' + STATUSES.san_xuat.admin + '”', 'admin');

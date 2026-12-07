@@ -618,3 +618,4 @@ body{font-family:var(--font-body)}
 #no-sum{margin-top:16px;padding-top:12px;border-top:1px solid var(--rule)}
 #no-sum .hint{margin-top:10px}
 @media (min-width:921px){.no-pay{position:sticky;top:20px}}
+.paid-form{margin-top:14px;padding-top:12px;border-top:1px dashed var(--rule)}
