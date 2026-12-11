@@ -330,7 +330,8 @@
     all: { label: 'Tất cả', test: () => true },
     todo: { label: 'Cần xử lý', test: (o, db) => P.adminNeeds(o, db).length > 0 },
     noprint: { label: 'Chưa đặt in', test: (o, db) => P.needsPrint(db, o) },
-    running: { label: 'Đang in, vận chuyển', test: o => ['san_xuat', 'van_chuyen'].includes(o.status) }
+    running: { label: 'Đang in, vận chuyển', test: o => ['san_xuat', 'van_chuyen'].includes(o.status) },
+    ready: { label: 'Sẵn sàng giao', test: (o, db) => P.readyToShip(db, o) }
   };
   STATUS_ORDER.forEach(s => { FILTERS[s] = { label: STATUSES[s].admin, test: o => o.status === s }; });
   // Các ô "Việc cần làm" ở Tổng quan mở đúng danh sách này
@@ -347,12 +348,12 @@
     if (ui.customer) list = list.filter(o => o.customerId === ui.customer);
     if (ui.cat !== 'all') list = list.filter(o => o.items.some(i => i.catId === ui.cat));
     const q = ui.q.trim().toLowerCase();
-    if (q) list = list.filter(o => [o.id, o.name, o.phone, o.social, o.items.map(i => i.productName).join(' ')].join(' ').toLowerCase().includes(q));
+    if (q) list = list.filter(o => [o.id, o.name, o.phone, o.social, o.address, o.delivery && o.delivery.code, o.items.map(i => i.productName).join(' ')].join(' ').toLowerCase().includes(q));
     const counts = {};
     Object.keys(FILTERS).forEach(k => { counts[k] = list.filter(o => FILTERS[k].test(o, db)).length; });
     if (!FILTERS[ui.status]) ui.status = 'all';
     const shown = list.filter(o => FILTERS[ui.status].test(o, db));
-    const chipKeys = ['all', 'todo'].concat(counts.noprint || ui.status === 'noprint' ? ['noprint'] : [], STATUS_ORDER.filter(s => counts[s] || ui.status === s));
+    const chipKeys = ['all', 'todo'].concat(counts.noprint || ui.status === 'noprint' ? ['noprint'] : [], counts.ready || ui.status === 'ready' ? ['ready'] : [], STATUS_ORDER.filter(s => counts[s] || ui.status === s));
     if (ui.status === 'running') chipKeys.splice(2, 0, 'running');
     if (['paidnote', 'remind', 'late', 'collect', 'unread'].includes(ui.status)) chipKeys.splice(2, 0, ui.status);
     const cust = ui.customer ? P.findCustomer(db, ui.customer) : null;
@@ -383,6 +384,7 @@
         <td>${P.pill(o, 'admin')}${needs.length ? `<span class="sub${needs[0] === 'Chưa đặt in' ? ' warn-t' : ''}">${esc(needs[0])}</span>` : ''}${job ? `<span class="sub">In: ${esc(job.code)} · ${esc(P.jobStatus(job).label)}</span>` : ''}</td>
         <td class="items-cell">${items}</td>
         <td class="r"><b>${fmt.vnd(m.total)}</b> ${payTag}<span class="sub">${esc(payNote)}</span></td>
+        <td class="mvd">${o.delivery && o.delivery.code ? `<b>${esc(o.delivery.code)}</b><span class="sub">${esc(P.carrierName(o.delivery.carrier))}</span>` : '<span class="muted">—</span>'}</td>
       </tr>`;
     }).join('');
 
@@ -390,7 +392,7 @@
         <a class="btn btn-cta btn-sm" href="#don-moi">+ Tạo đơn</a></div>
       <div class="toolbar">
         <label class="sr-only" for="o-search">Tìm đơn</label>
-        <input class="search" id="o-search" type="search" placeholder="Tìm mã đơn, tên khách, số điện thoại, sản phẩm…" value="${esc(ui.q)}" autocomplete="off">
+        <input class="search" id="o-search" type="search" placeholder="Tìm mã đơn, tên khách, số điện thoại, sản phẩm, MVĐ…" value="${esc(ui.q)}" autocomplete="off">
         <label class="sr-only" for="o-cat">Danh mục</label>
         <select id="o-cat"><option value="all">Mọi danh mục</option>${db.categories.map(c => `<option value="${esc(c.id)}"${ui.cat === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
         ${cust ? `<button class="chip-btn" type="button" data-act="clear-customer" aria-pressed="true">Khách: ${esc(cust.name)} ✕</button>` : ''}
@@ -398,7 +400,7 @@
       <div class="filters" role="group" aria-label="Lọc theo trạng thái">${chipKeys.map(k =>
         `<button class="chip-btn" type="button" data-act="status" data-v="${k}" aria-pressed="${ui.status === k}">${FILTERS[k].label} <span class="n">${counts[k]}</span></button>`).join('')}</div>
       ${shown.length ? `<div class="tbl-wrap tbl-scroll"><table class="tbl orders">
-        <thead><tr><th class="pick"><input type="checkbox" id="o-all" data-nokeep="1"${allPicked ? ' checked' : ''} aria-label="Chọn tất cả ${shown.length} đơn đang hiện"></th><th>Mã đơn</th><th>Khách hàng</th><th>Trạng thái</th><th>Sản phẩm</th><th class="r">Tổng đơn</th></tr></thead>
+        <thead><tr><th class="pick"><input type="checkbox" id="o-all" data-nokeep="1"${allPicked ? ' checked' : ''} aria-label="Chọn tất cả ${shown.length} đơn đang hiện"></th><th>Mã đơn</th><th>Khách hàng</th><th>Trạng thái</th><th>Sản phẩm</th><th class="r">Tổng đơn</th><th>MVĐ</th></tr></thead>
         <tbody>${rows}</tbody></table></div>
         ${nPick ? `<div class="bulk" role="region" aria-label="Thao tác hàng loạt">
           <b>Đã chọn ${nPick} đơn</b>
@@ -758,26 +760,14 @@
         const late = done && Date.now() > done;
         return `<section class="panel lead"><div class="panel-h"><h2>Đang in hàng</h2>${late ? '<span class="pill off">Quá ngày dự kiến</span>' : ''}</div>
           <p>${fac ? 'Xưởng ' + esc(fac.name) + ' · ' : ''}bắt đầu ${fmt.date(o.produceStart)}${done ? ', dự kiến xong ' + fmt.date(done) : ''}.</p>
-          <div class="form-grid" style="margin-top:14px">
-            <div class="field"><label for="sh-wh">Kho trung chuyển</label><select id="sh-wh"><option value="">Chưa chọn kho</option>${(db.logistics || []).map(w => `<option value="${esc(w.id)}">${esc(w.name)}${w.route ? ' · ' + esc(w.route) : ''}</option>`).join('')}</select></div>
-            <div class="field"><label for="sh-kg">Cân nặng</label><div class="unit"><input id="sh-kg" inputmode="decimal" autocomplete="off" placeholder="VD: 12,5"><span>kg</span></div></div>
-            <div class="field"><label for="sh-method">Tuyến vận chuyển</label><select id="sh-method">${Object.keys(SHIP_METHODS).map(k => `<option value="${k}">${SHIP_METHODS[k].name}</option>`).join('')}</select></div>
-            <div class="field"><label for="sh-track">Mã vận đơn</label><input id="sh-track" autocomplete="off" placeholder="VD: VC-90412"></div>
-          </div>
-          <p class="hint" id="sh-quote" aria-live="polite" style="margin-top:8px">Chọn kho và nhập cân nặng để xem phí ship theo bảng giá.</p>
-          <div class="actions"><button class="btn btn-cta btn-sm" type="button" data-act="ship-start">Hàng rời xưởng, bắt đầu vận chuyển</button></div></section>`;
+          ${(() => { const j = P.jobForOrder(db, o.id); return j ? `<p class="muted">Đơn in ${esc(j.code)}: <b>${esc(P.jobStatus(j).label)}</b>.</p>` : ''; })()}
+</section>`;
       }
       case 'van_chuyen': {
-        const sh = o.shipping || { stage: 0, method: 'bo' };
-        const eta = P.expectedArrival(o);
-        return `<section class="panel lead"><div class="panel-h"><h2>Đang vận chuyển</h2><span class="muted">${(SHIP_METHODS[sh.method] || SHIP_METHODS.bo).name} · ${esc(sh.tracking || 'chưa có mã')}</span></div>
-          <ol class="track">${SHIP_STAGES.map((st, i) => `<li class="${i < sh.stage ? 'done' : i === sh.stage ? 'now' : ''}"><i></i>${st}${i === 3 ? ' · ' + esc(o.city) : ''}</li>`).join('')}</ol>
-          ${eta ? `<p class="muted">Dự kiến tới khách khoảng ${fmt.date(eta)}.</p>` : ''}
-          ${sh.warehouseName ? `<p class="note-box" style="margin-top:10px">Kho ${esc(sh.warehouseName)}${sh.kg ? ' · ' + esc(fmt.num(sh.kg)) + ' kg' : ''}${sh.cost != null ? ' · phí ship ' + fmt.vnd(sh.cost) + ' (chi phí của shop, khách không thấy)' : ''}</p>` : ''}
-          <div class="actions">
-            ${sh.stage < 3 ? `<button class="btn btn-ghost btn-sm" type="button" data-act="ship-next">Cập nhật: ${SHIP_STAGES[sh.stage + 1]}</button>` : ''}
-            <button class="btn ${sh.stage >= 3 ? 'btn-cta' : 'btn-quiet'} btn-sm" type="button" data-act="delivered">Đánh dấu đã giao</button>
-          </div></section>`;
+        const d = o.delivery || {};
+        return `<section class="panel lead"><div class="panel-h"><h2>Đã giao cho vận chuyển</h2>${d.at ? `<span class="muted">${fmt.dateTime(d.at)}</span>` : ''}</div>
+          <p>${d.code ? `${esc(P.carrierName(d.carrier) || 'Mã vận đơn')} · <b>${esc(d.code)}</b>` : '<span class="warn-t">Chưa có mã vận đơn gửi khách.</span> Nhập ở khung Xử lý đơn.'}</p>
+          <p class="hint" style="margin-top:6px">Khách nhận được hàng thì bấm <b>Khách đã nhận hàng</b> ở khung Xử lý đơn.</p></section>`;
       }
       case 'da_giao':
         return o.balancePaid
@@ -823,27 +813,43 @@
           <button class="copy-mini" type="button" data-copy-value="${esc(o.file)}">Sao chép link</button></div>` : '<p class="note-box warn">Khách chưa gửi link file. Nhắn khách gửi qua khung tin nhắn.</p>'}
       </section>`}
       <section class="panel"><div class="panel-h"><h2>Giao hàng</h2><button class="link-btn" type="button" data-act="customer-orders" data-id="${esc(o.customerId)}">Các đơn của khách này</button></div>
-      <dl class="kv">${rows.map(r => `<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join('')}</dl>
-      ${deliveryForm(o)}</section>`;
+      <dl class="kv">${rows.map(r => `<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join('')}</dl></section>`;
   }
 
-  // Mã vận đơn gửi hàng cho khách (khác mã của đơn in đặt xưởng). Khách thấy mã này khi tra đơn.
-  function deliveryForm(o) {
-    if (o.status === 'huy' || o.status === 'cho_coc') return '';
+  // Khung "Xử lý đơn" (cột phải): giao cho vận chuyển bằng hãng + mã vận đơn gửi khách, sửa mã, khách đã nhận
+  const lastCarrier = () => { try { return localStorage.getItem('pinya-last-carrier') || 'ghn'; } catch (e) { return 'ghn'; } };
+  function carrierFields(d) {
+    const cur = d.carrier || lastCarrier();
+    return `<div class="dlv-row field">
+        <label class="sr-only" for="dlv-carrier">Hãng ship</label><select id="dlv-carrier">${P.CARRIERS.map(c => `<option value="${c.id}"${cur === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+        <label class="sr-only" for="dlv-code">Mã vận đơn</label><input id="dlv-code" autocomplete="off" value="${esc(d.code || '')}" placeholder="Mã vận đơn">
+      </div><p class="err" id="err-dlv-code" role="alert"></p>`;
+  }
+  function actionPanel(db, o) {
     const d = o.delivery || {};
     const link = P.carrierLink(d);
-    return `<form id="dlv-form" class="paid-form" novalidate>
-      <p class="lbl" style="margin:0 0 6px"><b>Mã vận đơn gửi khách</b></p>
-      ${d.code ? `<p class="copy-line" style="margin:0 0 8px"><span>${esc(P.carrierName(d.carrier) || 'Mã')}</span> <b id="cp-dlv">${esc(d.code)}</b>
+    const info = d.code ? `<p class="copy-line dlv-info"><span>${esc(P.carrierName(d.carrier) || 'Mã')}</span> <b id="cp-dlv">${esc(d.code)}</b>
         <button class="copy-mini" type="button" data-copy-value="${esc(d.code)}" data-copy-target="cp-dlv">Chép</button>
-        ${link ? `<a class="copy-mini" href="${esc(link)}" target="_blank" rel="noopener">Tra trên trang hãng</a>` : ''}</p>` : ''}
-      <div class="dlv-row">
-        <div class="field"><label for="dlv-carrier">Hãng ship</label><select id="dlv-carrier">${P.CARRIERS.map(c => `<option value="${c.id}"${(d.carrier || 'ghn') === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
-        <div class="field"><label for="dlv-code">Mã vận đơn</label><input id="dlv-code" autocomplete="off" value="${esc(d.code || '')}" placeholder="Mã hãng ship gửi cho khách"></div>
-        <button class="btn btn-cta btn-sm" type="submit">Lưu mã</button>
-      </div>
-      <p class="hint" style="margin-top:6px">Khách tra đơn sẽ thấy mã này. Xóa trống rồi bấm Lưu để bỏ mã.</p>
-    </form>`;
+        ${link ? `<a class="copy-mini" href="${esc(link)}" target="_blank" rel="noopener">Tra hành trình</a>` : ''}</p>` : '';
+    let body = '';
+    if (o.status === 'cho_coc') body = '<p class="muted">Xác nhận đã nhận tiền ở khung bên trái để bắt đầu xử lý đơn.</p>';
+    else if (o.status === 'huy') return '';
+    else if (o.status === 'san_xuat') {
+      const missing = [!o.phone && 'số điện thoại', !String(o.address || '').trim() && 'địa chỉ'].filter(Boolean).join(' và ');
+      const j = P.jobForOrder(db, o.id);
+      body = `${P.readyToShip(db, o) ? '<p class="note-box ok">Hàng đã về kho VN, sẵn sàng giao.</p>'
+          : j ? `<p class="muted">Đơn in ${esc(j.code)}: ${esc(P.jobStatus(j).label)}. Hàng về thì giao cho khách ở đây.</p>` : ''}
+        ${missing ? `<p class="note-box warn">Đơn chưa có <b>${missing}</b>. Bấm Sửa đơn để bổ sung trước khi giao.</p>` : ''}
+        <form id="ship-form" novalidate>${carrierFields({})}
+          <button class="btn btn-cta btn-block" type="submit">Giao cho vận chuyển</button></form>`;
+    } else {
+      body = `${info}
+        <form id="dlv-form" novalidate>${carrierFields(d)}
+          <button class="btn btn-ghost btn-sm" type="submit">${d.code ? 'Sửa mã vận đơn' : 'Lưu mã vận đơn'}</button></form>
+        ${o.status === 'van_chuyen' ? '<button class="btn btn-cta btn-block" type="button" data-act="delivered" style="margin-top:12px">Khách đã nhận hàng</button>' : ''}
+        ${o.status === 'da_giao' && o.deliveredAt ? `<p class="muted" style="margin-top:8px">Khách nhận hàng ngày ${fmt.date(o.deliveredAt)}.</p>` : ''}`;
+    }
+    return `<section class="panel act-panel"><div class="panel-h"><h2>Xử lý đơn</h2></div>${body}</section>`;
   }
 
   function paymentPanel(o) {
@@ -933,7 +939,7 @@
       ${stepper(o)}
       <div class="detail">
         <div class="stack">${nextPanel(db, o)}${itemsPanel(o)}${infoPanel(o)}</div>
-        <div class="stack">${groupPanel(db, o)}${jobPanel(db, o)}${messagesPanel(db, o)}${paymentPanel(o)}${factoryPanel(db, o)}${historyPanel(o)}${morePanel(o)}</div>
+        <div class="stack">${actionPanel(db, o)}${groupPanel(db, o)}${jobPanel(db, o)}${messagesPanel(db, o)}${paymentPanel(o)}${factoryPanel(db, o)}${historyPanel(o)}${morePanel(o)}</div>
       </div>`;
   }
 
@@ -2516,10 +2522,18 @@
     const val = id => (document.getElementById(id) || {}).value || '';
 
     if (f.id === 'no-form') { saveNoForm(); return; }
-    if (f.id === 'dlv-form') {
+    if (f.id === 'dlv-form' || f.id === 'ship-form') {
       const code = val('dlv-code').trim(), carrier = val('dlv-carrier');
+      try { localStorage.setItem('pinya-last-carrier', carrier); } catch (e) {}
+      if (f.id === 'ship-form') {
+        if (!code) { setErr('dlv-code', 'Nhập mã vận đơn trước khi giao.'); document.getElementById('dlv-code').focus(); return; }
+        withOrder((d, x) => P.act.shipToCustomer(d, x, carrier, code));
+        done('Đã giao cho vận chuyển. Khách thấy mã vận đơn khi tra đơn.');
+        toTop();
+        return;
+      }
       withOrder((d, x) => P.act.setDelivery(d, x, carrier, code));
-      done(code ? 'Đã lưu mã vận đơn gửi khách.' : 'Đã bỏ mã vận đơn gửi khách.');
+      done(code ? 'Đã lưu mã vận đơn.' : 'Đã bỏ mã vận đơn.');
       return;
     }
     if (f.id === 'paid-form') {

@@ -20,7 +20,9 @@
 
 .detail{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:20px;align-items:start}
 .stack{display:grid;gap:20px;min-width:0}
-@media (max-width:920px){.detail{grid-template-columns:1fr}}
+@media (max-width:920px){.detail{grid-template-columns:1fr}
+  /* Điện thoại: khung Xử lý đơn đứng ngay sau khung trạng thái, không phải cuộn xuống cuối */
+  .detail>.stack{display:contents}.detail>.stack>*{order:3}.detail>.stack>.lead{order:1}.detail>.stack>.act-panel{order:2}}
 
 .kv{display:grid;grid-template-columns:minmax(100px,max-content) minmax(0,1fr);gap:10px 20px;margin:0}
 .kv dt{color:var(--ink-soft);font-size:.9rem}
@@ -111,6 +113,7 @@
 .lightbox img{max-width:min(100%,960px);max-height:80vh;border-radius:var(--r);box-shadow:var(--shadow);background:var(--sheet)}
 .note-box{background:var(--sky-wash);border-radius:12px;padding:10px 14px;font-size:.93rem}
 .note-box.warn{background:var(--act-bg);color:var(--ink)}
+.note-box.ok{background:var(--ok-bg);color:var(--ok-fg)}
 
 /* Ảnh đại diện sản phẩm khi chưa có ảnh */
 .ph{display:grid;place-items:center;background:color-mix(in srgb,var(--cat) 38%,var(--sheet));color:var(--ink);font:700 2rem/1 var(--font-display)}
@@ -640,7 +643,11 @@ body{font-family:var(--font-body)}
   .tbl.jobs tr.in-grp{box-shadow:inset 3px 0 0 var(--sky-deep)}
 }
 
-/* Mã vận đơn gửi khách */
-.dlv-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto;gap:8px;align-items:end}
-.dlv-row .field{margin:0}
-@media (max-width:520px){.dlv-row{grid-template-columns:1fr}.dlv-row .btn{justify-self:start}}
+/* Khung Xử lý đơn: hãng + mã vận đơn gửi khách */
+.act-panel .dlv-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:8px;margin-bottom:4px}
+.act-panel .err:empty{display:none}
+.act-panel .note-box{margin-bottom:10px}
+.act-panel .dlv-info{margin:0 0 10px;flex-wrap:wrap;gap:6px}
+.btn-block{width:100%;justify-content:center;margin-top:8px}
+.tbl.orders td.mvd{white-space:nowrap}
+.tbl.orders td.mvd b{font-weight:600}

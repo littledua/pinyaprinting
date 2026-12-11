@@ -20,7 +20,7 @@
   const STATUSES = {
     cho_coc:    { admin: 'Chờ thanh toán',  customer: 'Chờ bạn thanh toán', stage: 1, who: 'customer' },
     san_xuat:   { admin: 'Đang in',         customer: 'Đang in',            stage: 2, who: null },
-    van_chuyen: { admin: 'Đang vận chuyển', customer: 'Đang vận chuyển',    stage: 3, who: null },
+    van_chuyen: { admin: 'Đã giao cho vận chuyển', customer: 'Đang vận chuyển',    stage: 3, who: null },
     da_giao:    { admin: 'Đã giao',         customer: 'Đã giao',            stage: 4, who: null, done: true },
     huy:        { admin: 'Đã hủy',          customer: 'Đã hủy',             stage: -1, who: null, off: true }
   };
@@ -165,6 +165,12 @@
   }
   // Mã vận đơn của một đơn in: nhiều kiện thì ghi cách nhau bằng dấu phẩy
   const mvdCodes = mvd => [...new Set(String(mvd || '').split(/[,;\n]/).map(c => c.trim().toUpperCase()).filter(Boolean))];
+  // Đơn đang in mà hàng đã về kho Việt Nam (đơn in "Đã về kho VN"): sẵn sàng gửi cho khách
+  function readyToShip(db, o) {
+    if (o.status !== 'san_xuat') return false;
+    const j = jobForOrder(db, o.id);
+    return !!j && jobStatus(j).key === 'da_ve';
+  }
   // Các đơn cùng nhóm "gộp theo dõi" (đơn in hoặc đơn khách); chưa gộp thì chỉ có chính nó
   const groupOf = (list, x) => x && x.groupId ? (list || []).filter(y => y.groupId === x.groupId) : (x ? [x] : []);
   function jobForOrder(db, orderId) {
@@ -313,7 +319,8 @@
       if (o.paidNotice) out.push('Khách báo đã chuyển khoản');
       else if (Date.now() - o.createdAt > 2 * D) out.push('Nhắc khách thanh toán');
     }
-    if (o.status === 'san_xuat' && expectedDone(o) && Date.now() > expectedDone(o)) out.push('Quá ngày dự kiến xong');
+    if (db && readyToShip(db, o)) out.push('Sẵn sàng giao');
+    else if (o.status === 'san_xuat' && expectedDone(o) && Date.now() > expectedDone(o)) out.push('Quá ngày dự kiến xong');
     if (o.status === 'da_giao' && !o.balancePaid) out.push('Thu phần còn lại');
     if (o.unreadAdmin) out.push(o.unreadAdmin + ' tin nhắn mới');
     return out;
@@ -956,14 +963,24 @@
       log(o, 'Báo đã chuyển khoản', 'customer');
       act.sendMessage(db, o, 'customer', 'Mình đã chuyển khoản ' + fmt.vnd(money(o).first) + ', nội dung ghi ' + o.id + '.');
     },
+    // Giao cho vận chuyển: ghi hãng + mã vận đơn gửi khách, đơn chuyển sang "Đã giao cho vận chuyển"
+    shipToCustomer(db, o, carrier, code) {
+      code = String(code || '').trim();
+      const now = Date.now();
+      o.delivery = { carrier: carrier || '', code, at: now };
+      o.shipping = Object.assign({ method: 'bo', tracking: '' }, o.shipping || {}, { stage: 3, startedAt: (o.shipping && o.shipping.startedAt) || now });
+      o.status = 'van_chuyen';
+      log(o, 'Giao cho vận chuyển: ' + (carrierName(carrier) ? carrierName(carrier) + ' ' : '') + code, 'admin');
+      o.unreadCustomer = (o.unreadCustomer || 0) + 1;
+    },
     // Mã vận đơn gửi hàng cho khách (chặng trong nước, khác mã của đơn in). Khách thấy mã này khi tra đơn.
     setDelivery(db, o, carrier, code) {
       code = String(code || '').trim();
       const before = o.delivery || {};
-      if (!code) { if (before.code) { o.delivery = null; log(o, 'Xóa mã gửi hàng cho khách'); } return; }
+      if (!code) { if (before.code) { o.delivery = null; log(o, 'Xóa mã vận đơn gửi khách', 'admin'); } return; }
       if (before.code === code && before.carrier === carrier) return;
       o.delivery = { carrier: carrier || '', code, at: Date.now() };
-      log(o, 'Gửi hàng cho khách: ' + (carrierName(carrier) ? carrierName(carrier) + ' ' : '') + code);
+      log(o, 'Sửa mã vận đơn gửi khách: ' + (carrierName(carrier) ? carrierName(carrier) + ' ' : '') + code, 'admin');
       o.unreadCustomer = (o.unreadCustomer || 0) + 1;
       o.updatedAt = Date.now();
     },
@@ -1733,7 +1750,7 @@
     BRAND, INKS, STATUSES, STATUS_ORDER, STAGES, SHIP_METHODS, SHIP_STAGES, CITIES, DEST, DAY: D,
     fmt, esc, uid, isUrl, normPhone, parseNum, slugify, priceRange, soldCount,
     depositRate, payOptions, payLabel, money, shipQuote, rateLabel, shortSocial, socialKey,
-    lineCost, jobCost, jobStatus, mvdCodes, groupOf, carrierTrack, CARRIERS, carrierName, carrierLink, jobForOrder, needsPrint, printable, expectedDone, expectedArrival, orderTitle, orderQty,
+    lineCost, jobCost, jobStatus, readyToShip, mvdCodes, groupOf, carrierTrack, CARRIERS, carrierName, carrierLink, jobForOrder, needsPrint, printable, expectedDone, expectedArrival, orderTitle, orderQty,
     adminNeeds, customerNeeds, pill, pillClass, catTag, thumb,
     load, update, reset, clearDemo, onChange, getSession, setSession,
     getCart, setCart, addToCart, cartLines, getTrack, setTrack, ordersByPhone,

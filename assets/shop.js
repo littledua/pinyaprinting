@@ -834,6 +834,9 @@
           <p class="muted">Xong hàng, shop kiểm số lượng và chất lượng rồi gửi về cho bạn.</p></section>`;
       }
       case 'van_chuyen': {
+        if (o.delivery && o.delivery.code) return `<section class="panel lead"><div class="panel-h"><h2>Đã giao cho đơn vị vận chuyển</h2>${o.delivery.at ? `<span class="muted">${fmt.date(o.delivery.at)}</span>` : ''}</div>
+          <p>Shop đã gửi hàng cho bạn. Bấm Tra hành trình để xem hàng đang ở đâu.</p>
+          <dl class="kv" style="margin-top:10px">${deliveryRow(o)}</dl></section>`;
         const sh = o.shipping || { stage: 0, method: 'bo' };
         const eta = P.expectedArrival(o);
         return `<section class="panel lead"><div class="panel-h"><h2>Đang vận chuyển</h2><span class="muted">${(SHIP_METHODS[sh.method] || SHIP_METHODS.bo).name}</span></div>
