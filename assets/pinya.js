@@ -344,6 +344,7 @@
   function pill(o, view) {
     let label = STATUSES[o.status][view];
     if (o.status === 'cho_coc' && o.paidNotice) label = view === 'customer' ? 'Chờ shop xác nhận' : 'Khách báo đã chuyển';
+    if (view === 'admin' && memory && readyToShip(memory, o)) return '<span class="pill ok">Sẵn sàng giao</span>';
     return '<span class="pill ' + pillClass(o, view) + '">' + esc(label) + '</span>';
   }
   function catTag(db, catId) {
@@ -1045,6 +1046,15 @@
         if (vnAt) j.vnAt = vnAt;
       });
       return members.length;
+    },
+    // Bấm "Đã nhập kho": đơn in (và cả kiện gộp) về kho VN hôm nay → các đơn khách của nó thành "Sẵn sàng giao"
+    jobArrived(db, id) {
+      const j = (db.printJobs || []).find(x => x.id === id);
+      if (!j) return 0;
+      const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+      const mates = groupOf(db.printJobs, j);
+      mates.forEach(x => { if (!x.vnAt) x.vnAt = today; if (!x.cnAt) x.cnAt = x.vnAt; });
+      return mates.length;
     },
     ungroupJobs(db, gid) {
       (db.printJobs || []).forEach(j => { if (j.groupId === gid) delete j.groupId; });

@@ -651,3 +651,4 @@ body{font-family:var(--font-body)}
 .btn-block{width:100%;justify-content:center;margin-top:8px}
 .tbl.orders td.mvd{white-space:nowrap}
 .tbl.orders td.mvd b{font-weight:600}
+.j-in{display:flex;margin-top:6px}

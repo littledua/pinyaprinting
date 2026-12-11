@@ -1519,6 +1519,7 @@
         <td data-label="Cân nặng" class="r"><div class="unit kg-cell"><input class="jkg" data-id="${esc(j.id)}" data-nokeep="1" inputmode="decimal" autocomplete="off" value="${+j.kg > 0 ? esc(fmt.num(j.kg)) : ''}" placeholder="Chưa về" aria-label="Cân nặng ${esc(j.code || '')}"><span>kg</span></div></td>
         <td data-label="Kho trung chuyển">${w ? esc(w.name) : '<span class="muted">Chưa chọn</span>'}${sq && sq.ok ? `<span class="sub">Ship ${fmt.vnd(sq.cost)}</span>` : ''}${P.jobFeeTotal(db, j.id) ? `<span class="sub">Phụ phí chia ${fmt.vnd(P.jobFeeTotal(db, j.id))}</span>` : ''}</td>
         <td data-label="Trạng thái"><span class="pill ${st.cls}">${esc(st.label)}</span>
+          ${st.key !== 'da_ve' ? `<button class="btn btn-ghost btn-xs j-in" type="button" data-act="j-in" data-id="${esc(j.id)}">Đã nhập kho</button>` : ''}
           ${j.cnAt || j.vnAt ? `<span class="sub">${j.cnAt ? 'Kho TQ ' + fmtD(j.cnAt) : ''}${j.cnAt && j.vnAt ? ' · ' : ''}${j.vnAt ? 'Kho VN ' + fmtD(j.vnAt) : ''}</span>` : ''}
           ${j.trackStatus ? `<span class="sub" title="Tra lúc ${esc(fmt.dateTime(j.trackAt))}">Kho ghi: ${esc(j.trackStatus)}</span>` : ''}</td>
         <td class="r">${ui.jDel === j.id
@@ -1682,7 +1683,7 @@
       return `<section class="panel"><div class="panel-h"><h2>Đơn in ${esc(j.code || '')}</h2><span class="pill ${st.cls}">${esc(st.label)}</span></div>
         <table class="items"><tbody>${mine.map(l => { const c = P.lineCost(l, j.rate); return `<tr><td><span class="it-name">${esc(l.productName)}</span><small>${fmt.num(l.qty)} sp × ¥${fmt.num(l.cny)}</small></td><td class="r"><b>${fmt.vnd(c.totalVnd)}</b></td></tr>`; }).join('')}</tbody></table>
         <dl class="kv" style="margin-top:10px"><dt>Mã vận đơn</dt><dd>${j.mvd ? esc(j.mvd) : '<span class="muted">Chưa có</span>'}</dd>${+j.kg > 0 ? `<dt>Cân nặng lô</dt><dd>${fmt.num(j.kg)} kg</dd>` : ''}${P.feesOfJob(db, j.id).map(x => `<dt>${esc(x.fee.name)}</dt><dd>${fmt.vnd(x.amount)} <span class="muted">(${fmt.num(Math.round(x.pct * 10) / 10)}% cân)</span></dd>`).join('')}</dl>
-        <div class="actions"><button class="btn btn-quiet btn-sm" type="button" data-act="j-edit-go" data-id="${esc(j.id)}">Mở đơn in</button></div></section>`;
+        <div class="actions">${st.key !== 'da_ve' ? `<button class="btn btn-ghost btn-sm" type="button" data-act="j-in" data-id="${esc(j.id)}">Đã nhập kho</button>` : ''}<button class="btn btn-quiet btn-sm" type="button" data-act="j-edit-go" data-id="${esc(j.id)}">Mở đơn in</button></div></section>`;
     }
     if (!P.printable(db, o)) return '';
     return `<section class="panel${P.needsPrint(db, o) ? ' lead' : ''}"><div class="panel-h"><h2>Đơn in</h2><span class="pill ${P.needsPrint(db, o) ? 'act' : ''}">Chưa đặt in</span></div>
@@ -2175,6 +2176,11 @@
         const n = P.update(d => P.act.groupJobs(d, [...ui.jPicked], mvd));
         ui.jPicked = new Set();
         done('Đã gộp theo dõi ' + n + ' đơn in.'); return;
+      }
+      case 'j-in': {
+        const n = P.update(d => P.act.jobArrived(d, t.dataset.id));
+        done(n > 1 ? `Đã nhập kho ${n} đơn in trong kiện gộp. Đơn khách chuyển sang Sẵn sàng giao.` : 'Đã nhập kho. Đơn khách chuyển sang Sẵn sàng giao.');
+        return;
       }
       case 'j-ungroup': P.update(d => P.act.ungroupJobs(d, t.dataset.g)); done('Đã tách nhóm.'); return;
       case 'balance-ok': withOrder((d, o) => P.act.confirmBalance(d, o)); done('Đơn đã thu đủ.'); return;
