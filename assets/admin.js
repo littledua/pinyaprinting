@@ -823,7 +823,27 @@
           <button class="copy-mini" type="button" data-copy-value="${esc(o.file)}">Sao chép link</button></div>` : '<p class="note-box warn">Khách chưa gửi link file. Nhắn khách gửi qua khung tin nhắn.</p>'}
       </section>`}
       <section class="panel"><div class="panel-h"><h2>Giao hàng</h2><button class="link-btn" type="button" data-act="customer-orders" data-id="${esc(o.customerId)}">Các đơn của khách này</button></div>
-      <dl class="kv">${rows.map(r => `<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join('')}</dl></section>`;
+      <dl class="kv">${rows.map(r => `<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join('')}</dl>
+      ${deliveryForm(o)}</section>`;
+  }
+
+  // Mã vận đơn gửi hàng cho khách (khác mã của đơn in đặt xưởng). Khách thấy mã này khi tra đơn.
+  function deliveryForm(o) {
+    if (o.status === 'huy' || o.status === 'cho_coc') return '';
+    const d = o.delivery || {};
+    const link = P.carrierLink(d);
+    return `<form id="dlv-form" class="paid-form" novalidate>
+      <p class="lbl" style="margin:0 0 6px"><b>Mã vận đơn gửi khách</b></p>
+      ${d.code ? `<p class="copy-line" style="margin:0 0 8px"><span>${esc(P.carrierName(d.carrier) || 'Mã')}</span> <b id="cp-dlv">${esc(d.code)}</b>
+        <button class="copy-mini" type="button" data-copy-value="${esc(d.code)}" data-copy-target="cp-dlv">Chép</button>
+        ${link ? `<a class="copy-mini" href="${esc(link)}" target="_blank" rel="noopener">Tra trên trang hãng</a>` : ''}</p>` : ''}
+      <div class="dlv-row">
+        <div class="field"><label for="dlv-carrier">Hãng ship</label><select id="dlv-carrier">${P.CARRIERS.map(c => `<option value="${c.id}"${(d.carrier || 'ghn') === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
+        <div class="field"><label for="dlv-code">Mã vận đơn</label><input id="dlv-code" autocomplete="off" value="${esc(d.code || '')}" placeholder="Mã hãng ship gửi cho khách"></div>
+        <button class="btn btn-cta btn-sm" type="submit">Lưu mã</button>
+      </div>
+      <p class="hint" style="margin-top:6px">Khách tra đơn sẽ thấy mã này. Xóa trống rồi bấm Lưu để bỏ mã.</p>
+    </form>`;
   }
 
   function paymentPanel(o) {
@@ -2496,6 +2516,12 @@
     const val = id => (document.getElementById(id) || {}).value || '';
 
     if (f.id === 'no-form') { saveNoForm(); return; }
+    if (f.id === 'dlv-form') {
+      const code = val('dlv-code').trim(), carrier = val('dlv-carrier');
+      withOrder((d, x) => P.act.setDelivery(d, x, carrier, code));
+      done(code ? 'Đã lưu mã vận đơn gửi khách.' : 'Đã bỏ mã vận đơn gửi khách.');
+      return;
+    }
     if (f.id === 'paid-form') {
       const v = P.parseNum(val('paid-amt')) || 0;
       withOrder((d, x) => P.act.setPaid(d, x, v));

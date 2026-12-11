@@ -846,6 +846,22 @@
     o.updatedAt = at;
   }
 
+  // Hãng ship trong nước. link: trang tra cứu của hãng (chỉ ghi khi chắc đúng địa chỉ)
+  const CARRIERS = [
+    { id: 'ghn', name: 'GHN', link: c => 'https://donhang.ghn.vn/?order_code=' + encodeURIComponent(c) },
+    { id: 'ghtk', name: 'GHTK', link: c => 'https://i.ghtk.vn/' + encodeURIComponent(c) },
+    { id: 'jt', name: 'J&T Express', link: c => 'https://jtexpress.vn/vi/tracking?type=track&billcode=' + encodeURIComponent(c) },
+    { id: 'spx', name: 'SPX Express', link: c => 'https://spx.vn/track?' + encodeURIComponent(c) },
+    { id: 'vtp', name: 'Viettel Post' },
+    { id: 'vnpost', name: 'VNPost' },
+    { id: 'best', name: 'BEST Express' },
+    { id: 'ahamove', name: 'Ahamove' },
+    { id: 'grab', name: 'Grab / Be (ship nhanh)' },
+    { id: 'khac', name: 'Hãng khác' }
+  ];
+  const carrierName = id => { const c = CARRIERS.find(x => x.id === id); return c && c.id !== 'khac' ? c.name : ''; };
+  const carrierLink = d => { const c = d && CARRIERS.find(x => x.id === d.carrier); return c && c.link && d.code ? c.link(d.code) : ''; };
+
   const act = {
     upsertCustomer(db, data) {
       let c = findCustomerByPhone(db, data.phone);
@@ -939,6 +955,17 @@
       o.paidNotice = Date.now();
       log(o, 'Báo đã chuyển khoản', 'customer');
       act.sendMessage(db, o, 'customer', 'Mình đã chuyển khoản ' + fmt.vnd(money(o).first) + ', nội dung ghi ' + o.id + '.');
+    },
+    // Mã vận đơn gửi hàng cho khách (chặng trong nước, khác mã của đơn in). Khách thấy mã này khi tra đơn.
+    setDelivery(db, o, carrier, code) {
+      code = String(code || '').trim();
+      const before = o.delivery || {};
+      if (!code) { if (before.code) { o.delivery = null; log(o, 'Xóa mã gửi hàng cho khách'); } return; }
+      if (before.code === code && before.carrier === carrier) return;
+      o.delivery = { carrier: carrier || '', code, at: Date.now() };
+      log(o, 'Gửi hàng cho khách: ' + (carrierName(carrier) ? carrierName(carrier) + ' ' : '') + code);
+      o.unreadCustomer = (o.unreadCustomer || 0) + 1;
+      o.updatedAt = Date.now();
     },
     setFile(db, o, file) {
       o.file = file;
@@ -1706,7 +1733,7 @@
     BRAND, INKS, STATUSES, STATUS_ORDER, STAGES, SHIP_METHODS, SHIP_STAGES, CITIES, DEST, DAY: D,
     fmt, esc, uid, isUrl, normPhone, parseNum, slugify, priceRange, soldCount,
     depositRate, payOptions, payLabel, money, shipQuote, rateLabel, shortSocial, socialKey,
-    lineCost, jobCost, jobStatus, mvdCodes, groupOf, carrierTrack, jobForOrder, needsPrint, printable, expectedDone, expectedArrival, orderTitle, orderQty,
+    lineCost, jobCost, jobStatus, mvdCodes, groupOf, carrierTrack, CARRIERS, carrierName, carrierLink, jobForOrder, needsPrint, printable, expectedDone, expectedArrival, orderTitle, orderQty,
     adminNeeds, customerNeeds, pill, pillClass, catTag, thumb,
     load, update, reset, clearDemo, onChange, getSession, setSession,
     getCart, setCart, addToCart, cartLines, getTrack, setTrack, ordersByPhone,

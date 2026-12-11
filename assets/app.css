@@ -639,3 +639,8 @@ body{font-family:var(--font-body)}
   .tbl.jobs tr.in-grp td:first-child{box-shadow:none}
   .tbl.jobs tr.in-grp{box-shadow:inset 3px 0 0 var(--sky-deep)}
 }
+
+/* Mã vận đơn gửi khách */
+.dlv-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto;gap:8px;align-items:end}
+.dlv-row .field{margin:0}
+@media (max-width:520px){.dlv-row{grid-template-columns:1fr}.dlv-row .btn{justify-self:start}}

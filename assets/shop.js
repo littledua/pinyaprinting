@@ -838,10 +838,11 @@
         const eta = P.expectedArrival(o);
         return `<section class="panel lead"><div class="panel-h"><h2>Đang vận chuyển</h2><span class="muted">${(SHIP_METHODS[sh.method] || SHIP_METHODS.bo).name}</span></div>
           <ol class="track">${SHIP_STAGES.map((st, i) => `<li class="${i < sh.stage ? 'done' : i === sh.stage ? 'now' : ''}"><i></i>${st}${i === 3 ? ' · ' + esc(o.city) : ''}</li>`).join('')}</ol>
-          <dl class="kv"><dt>Mã vận đơn</dt><dd>${esc(sh.tracking || 'Đang cập nhật')}</dd>${eta ? `<dt>Dự kiến nhận</dt><dd>khoảng ${fmt.date(eta)}</dd>` : ''}</dl></section>`;
+          <dl class="kv">${deliveryRow(o)}${eta ? `<dt>Dự kiến nhận</dt><dd>khoảng ${fmt.date(eta)}</dd>` : ''}</dl></section>`;
       }
       case 'da_giao':
         return `<section class="panel lead"><div class="panel-h"><h2>Đã giao hàng</h2>${o.deliveredAt ? `<span class="muted">${fmt.date(o.deliveredAt)}</span>` : ''}</div>
+          ${o.delivery && o.delivery.code ? `<dl class="kv">${deliveryRow(o)}</dl>` : ''}
           ${o.balancePaid ? '<p>Đơn đã hoàn tất. Cảm ơn bạn đã đặt in cùng shop.</p>'
             : `<p>Còn lại <b>${fmt.vnd(m.remaining)}</b>. Bạn chuyển khoản theo thông tin dưới đây.</p>${bankBlock(db, m.remaining, o.id)}`}
           <div class="actions"><button class="btn btn-ghost btn-sm" type="button" data-act="reorder">Đặt lại đơn này</button></div></section>`;
@@ -850,6 +851,16 @@
           <div class="actions"><button class="btn btn-ghost btn-sm" type="button" data-act="reorder">Đặt lại các sản phẩm này</button></div></section>`;
     }
     return '';
+  }
+
+  // Mã vận đơn shop gửi hàng cho khách (hãng ship trong nước)
+  function deliveryRow(o) {
+    const d = o.delivery || {};
+    if (!d.code) return '<dt>Mã vận đơn</dt><dd>Shop sẽ cập nhật khi gửi hàng</dd>';
+    const link = P.carrierLink(d);
+    return `<dt>Mã vận đơn</dt><dd class="copy-line">${P.carrierName(d.carrier) ? esc(P.carrierName(d.carrier)) + ' · ' : ''}<b id="dlv-${esc(o.id)}">${esc(d.code)}</b>
+      <button class="copy-mini" type="button" data-copy-value="${esc(d.code)}" data-copy-target="dlv-${esc(o.id)}">Sao chép</button>
+      ${link ? `<a class="copy-mini" href="${esc(link)}" target="_blank" rel="noopener">Tra hành trình</a>` : ''}</dd>`;
   }
 
   function itemsPanel(o) {
