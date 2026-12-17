@@ -521,3 +521,6 @@ h1,h2,h3{font-family:var(--font-display)}
   .ask-bg{-webkit-backdrop-filter:none;backdrop-filter:none}
 }
 @media (max-width:760px){.pinfo{background:var(--wash),var(--paper);background-attachment:fixed}}
+/* Thanh trên cùng thành tấm kính nổi */
+.sh-head,:root[data-theme="dark"] .sh-head{top:calc(8px + env(safe-area-inset-top,0px));margin:8px max(8px,env(safe-area-inset-right,0px)) 0 max(8px,env(safe-area-inset-left,0px));border-radius:22px;border:1px solid var(--glass-border);box-shadow:inset 0 1px 0 var(--glass-hi),var(--glass-shadow)}
+.tabbar,.float-bar,.buy-bar,.ask-sheet{border-color:var(--glass-border)!important}
