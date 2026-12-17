@@ -209,3 +209,24 @@ html{touch-action:manipulation}
   input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
   select,textarea{font-size:max(16px,1rem)!important}
 }
+
+/* ==== Liquid Glass (chỉ cho lớp nổi: thanh đầu, thanh tab, thanh giỏ, bảng trượt, thanh bên quản trị) ====
+   Ý tưởng theo apple-design-skill (MIT, github.com/dickwu/apple-design-skill): kính chỉ ở lớp điều hướng, nội dung vẫn đặc. */
+:root{
+  --glass-bg:color-mix(in srgb,var(--sheet) 64%,transparent);
+  --glass-bg-strong:color-mix(in srgb,var(--sheet) 80%,transparent);
+  --glass-border:rgba(255,255,255,.65);
+  --glass-edge:color-mix(in srgb,var(--sky) 28%,transparent);
+  --glass-hi:rgba(255,255,255,.75);
+  --glass-blur:blur(24px) saturate(180%);
+  --glass-shadow:0 12px 32px -14px rgba(30,41,59,.28),0 1px 2px rgba(30,41,59,.06);
+  --wash:radial-gradient(70rem 44rem at -10% -15%,color-mix(in srgb,var(--sky) 24%,transparent),transparent 62%),
+         radial-gradient(56rem 40rem at 110% 5%,color-mix(in srgb,var(--pop) 16%,transparent),transparent 60%),
+         radial-gradient(60rem 40rem at 50% 115%,color-mix(in srgb,var(--sky) 14%,transparent),transparent 60%);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){--glass-bg:color-mix(in srgb,var(--sheet) 62%,transparent);--glass-bg-strong:color-mix(in srgb,var(--sheet) 82%,transparent);--glass-border:rgba(255,255,255,.12);--glass-edge:rgba(255,255,255,.1);--glass-hi:rgba(255,255,255,.1);--glass-shadow:0 14px 36px -14px rgba(0,0,0,.7),0 1px 2px rgba(0,0,0,.3)}
+}
+:root[data-theme="dark"]{--glass-bg:color-mix(in srgb,var(--sheet) 62%,transparent);--glass-bg-strong:color-mix(in srgb,var(--sheet) 82%,transparent);--glass-border:rgba(255,255,255,.12);--glass-edge:rgba(255,255,255,.1);--glass-hi:rgba(255,255,255,.1);--glass-shadow:0 14px 36px -14px rgba(0,0,0,.7),0 1px 2px rgba(0,0,0,.3)}
+body{background:var(--wash),var(--paper);background-attachment:fixed}
+@media (prefers-contrast: more){:root{--glass-bg:var(--sheet);--glass-bg-strong:var(--sheet);--glass-border:var(--ink-soft);--glass-edge:var(--ink-soft)}}

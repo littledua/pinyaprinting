@@ -443,7 +443,7 @@ h1,h2,h3{font-family:var(--font-display)}
   .tabbar a[aria-current="page"]{color:var(--sky-deep)}
   .tabbar a[aria-current="page"] svg{background:var(--sky-soft)}
   .tabbar .count{position:absolute;top:2px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:999px;display:grid;place-items:center;background:var(--pop);color:var(--on-pop);font:800 .66rem/1 var(--font-body)}
-  body:has(.tabbar) .sh-foot{padding-bottom:76px}
+  body:has(.tabbar) .sh-foot{padding-bottom:88px}
   body:has(.tabbar) .toast{bottom:84px}
 }
 .home-top,.track-hero{grid-template-columns:minmax(0,1fr)}
@@ -500,3 +500,24 @@ h1,h2,h3{font-family:var(--font-display)}
 .dnotes{margin:0;padding-left:1.1em;display:grid;gap:6px;font-size:.94rem}
 .dnotes li::marker{color:var(--sky)}
 .dnote.info{background:var(--sky-soft);color:var(--sky-deep)}
+
+/* ==== Liquid Glass: lớp nổi của cửa hàng ==== */
+.sh-head,:root[data-theme="dark"] .sh-head{background:var(--glass-bg);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);border-bottom:.5px solid var(--glass-edge);box-shadow:inset 0 -1px 0 var(--glass-hi)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .sh-head{background:var(--glass-bg)}}
+@media (max-width:760px){
+  .tabbar{left:max(10px,env(safe-area-inset-left,0px));right:max(10px,env(safe-area-inset-right,0px));bottom:calc(8px + env(safe-area-inset-bottom,0px));padding:4px 6px;border-radius:26px;background:var(--glass-bg);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);border:.5px solid var(--glass-border);border-top:.5px solid var(--glass-border);box-shadow:inset 0 1px 0 var(--glass-hi),var(--glass-shadow)}
+  .tabbar a,.tabbar button{min-height:50px}
+  .tabbar a[aria-current="page"] svg{background:color-mix(in srgb,var(--sky-soft) 85%,transparent)}
+  .float-bar{background:var(--glass-bg-strong);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);border:.5px solid var(--glass-border);box-shadow:inset 0 1px 0 var(--glass-hi),var(--glass-shadow)}
+  .buy-bar{left:max(10px,env(safe-area-inset-left,0px));right:max(10px,env(safe-area-inset-right,0px));bottom:calc(8px + env(safe-area-inset-bottom,0px));padding:10px 10px 10px 18px;border-radius:26px;background:var(--glass-bg-strong);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);border:.5px solid var(--glass-border);box-shadow:inset 0 1px 0 var(--glass-hi),var(--glass-shadow)}
+}
+.ask-sheet{background:var(--glass-bg-strong);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);border:.5px solid var(--glass-border);box-shadow:inset 0 1px 0 var(--glass-hi),var(--shadow-up)}
+.ask-bg{-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+/* Nội dung vẫn đặc, chỉ bo mềm và bóng nhẹ hơn */
+.pcard{border:.5px solid color-mix(in srgb,var(--sky) 18%,transparent)}
+.panel{border-radius:22px}
+@media (prefers-reduced-transparency: reduce){
+  .sh-head,.tabbar,.float-bar,.buy-bar,.ask-sheet,:root[data-theme="dark"] .sh-head{background:var(--sheet)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  .ask-bg{-webkit-backdrop-filter:none;backdrop-filter:none}
+}
+@media (max-width:760px){.pinfo{background:var(--wash),var(--paper);background-attachment:fixed}}
