@@ -194,13 +194,19 @@
     const amount = Math.round(+fee.amount || 0);
     const jobs = (fee.jobIds || []).map(id => (db.printJobs || []).find(j => j.id === id)).filter(Boolean);
     const rows = jobs.map(j => ({ jobId: j.id, kg: +j.kg > 0 ? +j.kg : 0, pct: 0, amount: 0 }));
-    const totalKg = rows.reduce((a, r) => a + r.kg, 0);
-    if (!rows.length || totalKg <= 0) return { ok: false, rows, totalKg, amount };
-    rows.forEach(r => { r.pct = r.kg / totalKg * 100; r.amount = Math.floor(amount * r.kg / totalKg); });
-    let rest = amount - rows.reduce((a, r) => a + r.amount, 0);
+    const ownKg = rows.reduce((a, r) => a + r.kg, 0);
+    // lotKg: tổng cân cả lô đi chung CPN (gồm hàng Tiệm Dứa). Phần còn lại là của Dứa, Pinya không chịu
+    const lotKg = +fee.lotKg > ownKg ? +fee.lotKg : 0;
+    const totalKg = lotKg || ownKg;
+    if (!rows.length || ownKg <= 0) return { ok: false, rows, totalKg, amount, ownKg, other: null };
+    rows.forEach(r => { r.pct = r.kg / totalKg * 100; r.amount = lotKg ? Math.round(amount * r.kg / totalKg) : Math.floor(amount * r.kg / totalKg); });
+    const mine = rows.reduce((a, r) => a + r.amount, 0);
+    const other = lotKg ? { kg: Math.round((lotKg - ownKg) * 1000) / 1000, pct: (lotKg - ownKg) / lotKg * 100, amount: amount - mine } : null;
+    if (other) return { ok: true, rows, totalKg, amount, ownKg, other, mine };
+    let rest = amount - mine;
     const order = rows.map((r, i) => i).filter(i => rows[i].kg > 0).sort((a, b) => rows[b].kg - rows[a].kg);
     for (let k = 0; rest > 0 && order.length; k = (k + 1) % order.length, rest--) rows[order[k]].amount++;
-    return { ok: true, rows, totalKg, amount };
+    return { ok: true, rows, totalKg, amount, ownKg, other: null, mine: amount };
   }
   // Các khoản phụ phí đơn in này đang chịu: [{ fee, amount, kg, pct }]
   function feesOfJob(db, jobId) {

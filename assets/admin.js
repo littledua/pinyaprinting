@@ -1603,7 +1603,7 @@
   function prepareFee(db) {
     if (!ui.feEdit) { ui.feDraft = null; return; }
     if (ui.feDraft && ui.feDraft._key === ui.feEdit) return;
-    if (ui.feEdit === 'new') ui.feDraft = { id: P.uid('jf'), name: '', amount: '', jobIds: [], note: '' };
+    if (ui.feEdit === 'new') ui.feDraft = { id: P.uid('jf'), name: '', amount: '', lotKg: '', jobIds: [], note: '' };
     else {
       const f = (db.jobFees || []).find(x => x.id === ui.feEdit);
       ui.feDraft = f ? JSON.parse(JSON.stringify(f)) : null;
@@ -1617,8 +1617,10 @@
       const j = (db.printJobs || []).find(x => x.id === r.jobId) || {};
       return `<tr><td><b>${esc(j.code || '')}</b></td><td class="r">${r.kg ? fmt.num(r.kg) + ' kg' : '<span class="muted">Chưa có cân</span>'}</td><td class="r">${sh.ok ? fmt.num(Math.round(r.pct * 10) / 10) + '%' : '—'}</td><td class="r"><b>${sh.ok ? fmt.vnd(r.amount) : '—'}</b></td></tr>`;
     }).join('');
-    const foot = withTotal ? `<tr class="tot"><td>Tổng</td><td class="r">${fmt.num(Math.round(sh.totalKg * 100) / 100)} kg</td><td class="r">${sh.ok ? '100%' : ''}</td><td class="r"><b>${fmt.vnd(sh.amount)}</b></td></tr>` : '';
-    return `<table class="tbl feeshare"><thead><tr><th>Đơn in</th><th class="r">Cân nặng</th><th class="r">Tỷ lệ</th><th class="r">Phụ phí chịu</th></tr></thead><tbody>${rows}${foot}</tbody></table>`;
+    const oth = sh.other ? `<tr><td><b>Hàng Tiệm Dứa</b></td><td class="r">${fmt.num(sh.other.kg)} kg</td><td class="r">${fmt.num(Math.round(sh.other.pct * 10) / 10)}%</td><td class="r"><span class="muted">${fmt.vnd(sh.other.amount)}</span></td></tr>` : '';
+    const mine = sh.other && withTotal ? `<tr class="tot"><td>Pinya chịu</td><td class="r">${fmt.num(Math.round(sh.ownKg * 1000) / 1000)} kg</td><td class="r"></td><td class="r"><b>${fmt.vnd(sh.mine)}</b></td></tr>` : '';
+    const foot = withTotal ? `<tr class="tot"><td>${sh.other ? 'Cả lô' : 'Tổng'}</td><td class="r">${fmt.num(Math.round(sh.totalKg * 100) / 100)} kg</td><td class="r">${sh.ok ? '100%' : ''}</td><td class="r"><b>${fmt.vnd(sh.amount)}</b></td></tr>` : '';
+    return `<table class="tbl feeshare"><thead><tr><th>Đơn in</th><th class="r">Cân nặng</th><th class="r">Tỷ lệ</th><th class="r">Phụ phí chịu</th></tr></thead><tbody>${rows}${oth}${mine}${foot}</tbody></table>`;
   }
 
   function feeForm(db) {
@@ -1638,8 +1640,9 @@
     return `<form id="fe-form" class="panel lead" novalidate style="margin-bottom:16px">
       <div class="panel-h"><h2>${ui.feEdit === 'new' ? 'Thêm phụ phí' : 'Sửa phụ phí'}</h2></div>
       <div class="form-grid">
-        <div class="field"><label for="fe-name">Tên khoản phí <span class="req" aria-hidden="true">*</span></label><input id="fe-name" ${b} data-fe="name" value="${esc(f.name)}" autocomplete="off" placeholder="VD: Ship Lạng Sơn → Hà Nội" aria-describedby="err-fe-name"><p class="err" id="err-fe-name"></p></div>
+        <div class="field"><label for="fe-name">Tên khoản phí <span class="req" aria-hidden="true">*</span></label><input id="fe-name" ${b} data-fe="name" value="${esc(f.name)}" autocomplete="off" placeholder="VD: CPN kho Từ Sơn → nhà" aria-describedby="err-fe-name"><p class="err" id="err-fe-name"></p></div>
         <div class="field"><label for="fe-amount">Tổng tiền cả lô <span class="req" aria-hidden="true">*</span></label><div class="unit"><input id="fe-amount" ${b} data-fe="amount" value="${f.amount === '' ? '' : esc(fmt.num(f.amount))}" inputmode="numeric" autocomplete="off" placeholder="0" aria-describedby="err-fe-amount"><span>₫</span></div><p class="err" id="err-fe-amount"></p></div>
+        <div class="field"><label for="fe-lotkg">Tổng cân cả lô (gồm hàng Dứa)</label><div class="unit"><input id="fe-lotkg" ${b} data-fe="lotKg" value="${f.lotKg === '' || f.lotKg == null ? '' : esc(fmt.num(f.lotKg))}" inputmode="decimal" autocomplete="off" placeholder="Để trống nếu chỉ có hàng Pinya"><span>kg</span></div></div>
         <div class="field full"><label for="fe-note">Ghi chú</label><input id="fe-note" ${b} data-fe="note" value="${esc(f.note || '')}" autocomplete="off" placeholder="VD: Gửi chung 1 xe, đơn vị vận chuyển ABC"></div>
       </div>
       <h3 class="sec-title">Các đơn in đi chung lô này</h3>
@@ -1669,7 +1672,7 @@
               : `<button class="btn btn-quiet btn-xs" type="button" data-act="fe-edit" data-id="${esc(f.id)}">Sửa</button> <button class="link-btn" type="button" data-act="fe-del-ask" data-id="${esc(f.id)}">Xóa</button>`}</div></div></div>
         <div class="tbl-wrap tbl-scroll">${shareRows(db, f, true)}</div></div>`).join('');
     return `<section class="panel" style="margin-top:20px"><div class="panel-h"><h2>Phụ phí chia theo cân nặng</h2><span class="muted">${fees.length ? fees.length + ' khoản · ' + fmt.vnd(total) : 'Ship nội địa, phí chung của cả lô'}</span></div>
-      <p class="muted" style="margin-bottom:12px">Gửi 2-3 đơn in chung một công ty vận chuyển? Khi hàng về Việt Nam còn tiền ship từ kho về nhà, nhập một khoản rồi chọn các đơn in đi chung. Web chia theo tỷ lệ cân nặng từng đơn in.</p>
+      <p class="muted" style="margin-bottom:12px">Tiền CPN từ kho VN về nhà: nhập tổng tiền, chọn các đơn in đi chung. Nếu chạy gộp với hàng Tiệm Dứa thì điền tổng cân cả lô, web chỉ tính phần Pinya theo % cân.</p>
       ${ui.feEdit ? feeForm(db) : '<div class="actions" style="margin-top:0;margin-bottom:12px"><button class="btn btn-cta btn-sm" type="button" data-act="fe-new">Thêm phụ phí</button></div>'}
       ${cards || (ui.feEdit ? '' : '<p class="muted">Chưa có khoản phụ phí nào.</p>')}
     </section>`;
@@ -2366,8 +2369,8 @@
     if (el.dataset.jl || el.dataset.jf) { bindJob(el); updateJobOut(); setErr('j-lines', ''); return; }
     if (el.dataset.fe && ui.feDraft) {
       const k = el.dataset.fe;
-      ui.feDraft[k] = k === 'amount' ? (el.value.trim() === '' ? '' : (P.parseNum(el.value) >= 0 ? P.parseNum(el.value) : '')) : el.value;
-      if (k === 'amount') updateFeeOut();
+      ui.feDraft[k] = (k === 'amount' || k === 'lotKg') ? (el.value.trim() === '' ? '' : (P.parseNum(el.value) >= 0 ? P.parseNum(el.value) : '')) : el.value;
+      if (k === 'amount' || k === 'lotKg') updateFeeOut();
       setErr('fe-' + k, ''); return;
     }
     if (el.dataset.sku && ui.prod) {
@@ -2628,7 +2631,7 @@
       const db = P.load();
       const noKg = x.jobIds.map(id => (db.printJobs || []).find(j => j.id === id)).filter(j => j && !(+j.kg > 0));
       if (noKg.length) { setErr('fe-jobs', noKg.map(j => j.code).join(', ') + ' chưa có cân nặng nên chưa chia được.'); return; }
-      const clean = { id: x.id, name: String(x.name).trim(), amount: Math.round(+x.amount), jobIds: x.jobIds.slice(), note: String(x.note || '').trim() };
+      const clean = { id: x.id, name: String(x.name).trim(), amount: Math.round(+x.amount), lotKg: +x.lotKg > 0 ? +x.lotKg : '', jobIds: x.jobIds.slice(), note: String(x.note || '').trim() };
       const isNew = ui.feEdit === 'new';
       P.update(d => P.act.saveJobFee(d, clean));
       ui.feEdit = null; ui.feDraft = null;
