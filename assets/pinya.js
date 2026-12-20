@@ -213,10 +213,11 @@
     return out;
   }
   const jobFeeTotal = (db, jobId) => feesOfJob(db, jobId).reduce((a, x) => a + x.amount, 0);
+  const jobShip = (db, j) => shipQuote((db.logistics || []).find(w => w.id === j.whId), j.kg, j.lotKg);
   // Giá vốn một đơn in: tiền hàng + ship TQ–VN theo bảng giá cân + phụ phí được chia
   function jobFullCost(db, j) {
     const goods = jobCost(j).totalVnd;
-    const sq = shipQuote((db.logistics || []).find(w => w.id === j.whId), j.kg);
+    const sq = jobShip(db, j);
     const ship = sq && sq.ok ? sq.cost : 0;
     const fee = jobFeeTotal(db, j.id);
     return { goods, ship, fee, total: goods + ship + fee };
@@ -278,14 +279,17 @@
 
   // ==== Logistics: kho trung chuyển TQ–VN và bảng giá cân ====
   // rates: [{ id, from, to, price }] — giá theo kg; "to" để trống nghĩa là "trở lên"
+  // Dưới mức đầu (vd 0,67 kg khi bảng bắt đầu từ 1 kg) dùng mức đầu; số lẻ nằm giữa hai mức (5,5 kg) dùng mức dưới
   function findRate(w, kg) {
-    const rows = (w.rates || []).slice().sort((a, b) => (+a.from || 0) - (+b.from || 0));
-    return rows.find(r => kg >= (+r.from || 0) && (r.to === '' || r.to == null || kg <= +r.to)) || null;
+    const rows = (w.rates || []).filter(r => +r.price > 0).sort((a, b) => (+a.from || 0) - (+b.from || 0));
+    if (!rows.length) return null;
+    return rows.filter(r => kg >= (+r.from || 0)).pop() || rows[0];
   }
-  function shipQuote(w, kg) {
+  // lotKg: tổng cân cả lô về chung (gồm hàng Tiệm Dứa) để chọn mức giá; tiền = cân của mình × giá mức đó
+  function shipQuote(w, kg, lotKg) {
     kg = +kg || 0;
     if (!w || kg <= 0) return null;
-    const r = findRate(w, kg);
+    const r = findRate(w, Math.max(kg, +lotKg || 0));
     if (!r) return { ok: false };
     const raw = Math.round(kg * (+r.price || 0));
     const min = +w.minCharge || 0;
@@ -1759,7 +1763,7 @@
   window.Pinya = {
     BRAND, INKS, STATUSES, STATUS_ORDER, STAGES, SHIP_METHODS, SHIP_STAGES, CITIES, DEST, DAY: D,
     fmt, esc, uid, isUrl, normPhone, parseNum, slugify, priceRange, soldCount,
-    depositRate, payOptions, payLabel, money, shipQuote, rateLabel, shortSocial, socialKey,
+    depositRate, payOptions, payLabel, money, shipQuote, jobShip, rateLabel, shortSocial, socialKey,
     lineCost, jobCost, jobStatus, readyToShip, mvdCodes, groupOf, carrierTrack, CARRIERS, carrierName, carrierLink, jobForOrder, needsPrint, printable, expectedDone, expectedArrival, orderTitle, orderQty,
     adminNeeds, customerNeeds, pill, pillClass, catTag, thumb,
     load, update, reset, clearDemo, onChange, getSession, setSession,

@@ -677,3 +677,4 @@ body{font-family:var(--font-body)}
   .adm-top{top:calc(8px + env(safe-area-inset-top,0px));margin:8px 8px 0;border-radius:20px;border:1px solid var(--glass-border);box-shadow:inset 0 1px 0 var(--glass-hi),var(--glass-shadow)}
   .side{border-radius:0 24px 24px 0;border:1px solid var(--glass-border)}
 }
+.kv .warn-t{color:var(--act-fg);font-weight:700}

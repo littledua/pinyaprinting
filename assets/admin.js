@@ -1432,6 +1432,7 @@
         ${fld('jf-mvd', 'mvd', 'Mã vận đơn (không bắt buộc)', j.mvd, '', ' placeholder="Điền khi xưởng gửi mã"')}
         ${fld('jf-rate', 'rate', 'Tỷ giá', j.rate === '' ? '' : fmt.num(j.rate), '₫/¥', ' aria-describedby="err-jf-rate"')}
         ${fld('jf-kg', 'kg', 'Cân nặng', j.kg === '' ? '' : fmt.num(j.kg), 'kg', ' placeholder="Điền khi hàng về"')}
+        ${fld('jf-lotkg', 'lotKg', 'Tổng cân cả lô (gồm hàng Dứa)', j.lotKg == null || j.lotKg === '' ? '' : fmt.num(j.lotKg), 'kg', ' placeholder="Để trống nếu về riêng"')}
         <div class="field"><label for="jf-wh">Kho trung chuyển</label><select id="jf-wh" ${b} data-jf="whId"><option value="">Chưa chọn kho</option>${(db.logistics || []).map(w => `<option value="${esc(w.id)}"${w.id === j.whId ? ' selected' : ''}>${esc(w.name)}</option>`).join('')}</select></div>
         <div class="field" style="grid-column:span 2"><label for="jf-note">Ghi chú</label><input id="jf-note" ${b} data-jf="note" value="${esc(j.note)}" autocomplete="off"></div>
       </div>
@@ -1463,7 +1464,7 @@
       if (l) l[el.dataset.k] = num(el.value);
     } else if (el.dataset.jf) {
       const k = el.dataset.jf;
-      j[k] = (k === 'rate' || k === 'kg') ? num(el.value) : el.value;
+      j[k] = (k === 'rate' || k === 'kg' || k === 'lotKg') ? num(el.value) : el.value;
     }
   }
 
@@ -1478,7 +1479,7 @@
     const totVnd = sum(jobs, j => P.jobCost(j).totalVnd);
     const totCny = sum(jobs, j => P.jobCost(j).totalCny);
     const waitKg = jobs.filter(j => !(+j.kg > 0)).length;
-    const shipSum = sum(jobs, j => { const s = P.shipQuote(whOf(j.whId), j.kg); return s && s.ok ? s.cost : 0; });
+    const shipSum = sum(jobs, j => { const s = P.jobShip(db, j); return s && s.ok ? s.cost : 0; });
     const noPrint = db.orders.filter(o => P.needsPrint(db, o)).sort((a, b) => a.createdAt - b.createdAt);
     ui.npPicked = new Set([...ui.npPicked].filter(id => noPrint.some(o => o.id === id)));
     const npShown = noPrint.filter(o => ui.npPicked.has(o.id) || orderMatches(o, ui.npq));
@@ -1504,7 +1505,7 @@
       }
       const c = P.jobCost(j);
       const w = whOf(j.whId);
-      const sq = P.shipQuote(w, j.kg);
+      const sq = P.jobShip(db, j);
       const st = P.jobStatus(j);
       const orderIds = [...new Set((j.lines || []).map(l => l.orderId))];
       const on = ui.jPicked.has(j.id);
@@ -1517,7 +1518,7 @@
         <td data-label="Tỷ giá" class="r">${fmt.num(j.rate)}</td>
         <td data-label="Quy đổi VNĐ" class="r"><b>${fmt.vnd(c.totalVnd)}</b><span class="sub">¥${fmt.num(c.totalCny)}</span></td>
         <td data-label="Cân nặng" class="r"><div class="unit kg-cell"><input class="jkg" data-id="${esc(j.id)}" data-nokeep="1" inputmode="decimal" autocomplete="off" value="${+j.kg > 0 ? esc(fmt.num(j.kg)) : ''}" placeholder="Chưa về" aria-label="Cân nặng ${esc(j.code || '')}"><span>kg</span></div></td>
-        <td data-label="Kho trung chuyển">${w ? esc(w.name) : '<span class="muted">Chưa chọn</span>'}${sq && sq.ok ? `<span class="sub">Ship ${fmt.vnd(sq.cost)}</span>` : ''}${P.jobFeeTotal(db, j.id) ? `<span class="sub">Phụ phí chia ${fmt.vnd(P.jobFeeTotal(db, j.id))}</span>` : ''}</td>
+        <td data-label="Kho trung chuyển">${w ? esc(w.name) : '<span class="muted">Chưa chọn</span>'}${sq && sq.ok ? `<span class="sub">Ship ${fmt.vnd(sq.cost)} <span class="muted">(${fmt.num(j.kg)} kg × ${fmt.vnd(sq.rate)}${+j.lotKg > +j.kg ? ', giá theo lô ' + fmt.num(j.lotKg) + ' kg' : ''}${sq.usedMin ? ', áp phí tối thiểu' : ''})</span></span>` : (st.key === 'da_ve' ? `<span class="sub warn-t">${w ? 'Chưa tính ship: nhập cân' : 'Chưa tính ship: chọn kho'}</span>` : '')}${P.jobFeeTotal(db, j.id) ? `<span class="sub">Phụ phí chia ${fmt.vnd(P.jobFeeTotal(db, j.id))}</span>` : ''}</td>
         <td data-label="Trạng thái"><span class="pill ${st.cls}">${esc(st.label)}</span>
           ${st.key !== 'da_ve' ? `<button class="btn btn-ghost btn-xs j-in" type="button" data-act="j-in" data-id="${esc(j.id)}">Đã nhập kho</button>` : ''}
           ${j.cnAt || j.vnAt ? `<span class="sub">${j.cnAt ? 'Kho TQ ' + fmtD(j.cnAt) : ''}${j.cnAt && j.vnAt ? ' · ' : ''}${j.vnAt ? 'Kho VN ' + fmtD(j.vnAt) : ''}</span>` : ''}
@@ -1682,7 +1683,7 @@
       const mine = (j.lines || []).filter(l => l.orderId === o.id);
       return `<section class="panel"><div class="panel-h"><h2>Đơn in ${esc(j.code || '')}</h2><span class="pill ${st.cls}">${esc(st.label)}</span></div>
         <table class="items"><tbody>${mine.map(l => { const c = P.lineCost(l, j.rate); return `<tr><td><span class="it-name">${esc(l.productName)}</span><small>${fmt.num(l.qty)} sp × ¥${fmt.num(l.cny)}</small></td><td class="r"><b>${fmt.vnd(c.totalVnd)}</b></td></tr>`; }).join('')}</tbody></table>
-        <dl class="kv" style="margin-top:10px"><dt>Mã vận đơn</dt><dd>${j.mvd ? esc(j.mvd) : '<span class="muted">Chưa có</span>'}</dd>${+j.kg > 0 ? `<dt>Cân nặng lô</dt><dd>${fmt.num(j.kg)} kg</dd>` : ''}${P.feesOfJob(db, j.id).map(x => `<dt>${esc(x.fee.name)}</dt><dd>${fmt.vnd(x.amount)} <span class="muted">(${fmt.num(Math.round(x.pct * 10) / 10)}% cân)</span></dd>`).join('')}</dl>
+        <dl class="kv" style="margin-top:10px"><dt>Mã vận đơn</dt><dd>${j.mvd ? esc(j.mvd) : '<span class="muted">Chưa có</span>'}</dd>${+j.kg > 0 ? `<dt>Cân nặng</dt><dd>${fmt.num(j.kg)} kg</dd>` : ''}${(sq => sq && sq.ok ? `<dt>Ship TQ–VN</dt><dd>${fmt.vnd(sq.cost)} <span class="muted">(${fmt.num(j.kg)} kg × ${fmt.vnd(sq.rate)}${+j.lotKg > +j.kg ? ', giá theo lô ' + fmt.num(j.lotKg) + ' kg' : ''}${sq.usedMin ? ', áp phí tối thiểu' : ''})</span></dd>` : (st.key === 'da_ve' ? '<dt>Ship TQ–VN</dt><dd class="warn-t">Chưa tính: nhập cân và chọn kho trong đơn in</dd>' : ''))(P.jobShip(db, j))}${P.feesOfJob(db, j.id).map(x => `<dt>${esc(x.fee.name)}</dt><dd>${fmt.vnd(x.amount)} <span class="muted">(${fmt.num(Math.round(x.pct * 10) / 10)}% cân)</span></dd>`).join('')}</dl>
         <div class="actions">${st.key !== 'da_ve' ? `<button class="btn btn-ghost btn-sm" type="button" data-act="j-in" data-id="${esc(j.id)}">Đã nhập kho</button>` : ''}<button class="btn btn-quiet btn-sm" type="button" data-act="j-edit-go" data-id="${esc(j.id)}">Mở đơn in</button></div></section>`;
     }
     if (!P.printable(db, o)) return '';
@@ -2565,7 +2566,7 @@
       if (!(+j.rate > 0)) { setErr('jf-rate', 'Nhập tỷ giá.'); document.getElementById('jf-rate').focus(); return; }
       const isNew = ui.jEdit === 'new';
       const clean = {
-        id: j.id, mvd: String(j.mvd || '').trim(), rate: +j.rate, kg: j.kg === '' ? '' : +j.kg, whId: j.whId || '', note: String(j.note || '').trim(),
+        id: j.id, mvd: String(j.mvd || '').trim(), rate: +j.rate, kg: j.kg === '' ? '' : +j.kg, lotKg: j.lotKg === '' || j.lotKg == null ? '' : +j.lotKg, whId: j.whId || '', note: String(j.note || '').trim(),
         lines: j.lines.map(l => ({ id: l.id, orderId: l.orderId, itemIndex: l.itemIndex, productName: l.productName, variantName: l.variantName, qty: Math.round(+l.qty), cny: +l.cny }))
       };
       let code = j.code;
