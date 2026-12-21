@@ -191,6 +191,18 @@
   // fee: { id, name, amount, jobIds[], note }. Ví dụ ship nội địa từ kho VN về nhà cho một lô 2-3 đơn in.
   // Mỗi đơn in chịu: amount × cân đơn đó / tổng cân các đơn trong lô. Làm tròn đồng, phần dư dồn cho đơn nặng nhất.
   function feeShares(fee, db) {
+    // Chuyến CPN nối từ web Tiệm Dứa: số tiền từng đơn in đã chia sẵn bên Dứa theo cân cả chuyến
+    if (Array.isArray(fee.parts) && fee.parts.length) {
+      const has = new Set((db.printJobs || []).map(j => j.id));
+      const ps = fee.parts.filter(p => has.has(p.jobId));
+      const ownKg = ps.reduce((a, p) => a + (+p.kg || 0), 0);
+      const lot = +fee.tripKg > ownKg ? +fee.tripKg : ownKg;
+      const rows = ps.map(p => ({ jobId: p.jobId, kg: +p.kg || 0, pct: lot ? (+p.kg || 0) / lot * 100 : 0, amount: Math.round(+p.amount || 0) }));
+      const mine = rows.reduce((a, r) => a + r.amount, 0);
+      const total = Math.round(+fee.tripFee || mine);
+      const other = lot > ownKg ? { kg: Math.round((lot - ownKg) * 1000) / 1000, pct: (lot - ownKg) / lot * 100, amount: total - mine } : null;
+      return { ok: true, rows, totalKg: lot, amount: total, ownKg, other, mine };
+    }
     const amount = Math.round(+fee.amount || 0);
     const jobs = (fee.jobIds || []).map(id => (db.printJobs || []).find(j => j.id === id)).filter(Boolean);
     const rows = jobs.map(j => ({ jobId: j.id, kg: +j.kg > 0 ? +j.kg : 0, pct: 0, amount: 0 }));
@@ -764,7 +776,8 @@
   // Bỏ đơn in đã xóa khỏi các khoản phụ phí; khoản nào hết đơn in thì xóa luôn
   function pruneJobFees(d) {
     const ids = new Set((d.printJobs || []).map(j => j.id));
-    d.jobFees = (d.jobFees || []).map(f => Object.assign({}, f, { jobIds: (f.jobIds || []).filter(id => ids.has(id)) })).filter(f => f.jobIds.length);
+    d.jobFees = (d.jobFees || []).map(f => Object.assign({}, f, { jobIds: (f.jobIds || []).filter(id => ids.has(id)) },
+      Array.isArray(f.parts) ? { parts: f.parts.filter(p => ids.has(p.jobId)) } : {})).filter(f => f.jobIds.length);
   }
 
   // Bắt đầu trống: giữ danh mục và cài đặt; xóa sản phẩm, đơn, khách, xưởng mẫu

@@ -9,7 +9,10 @@ import { UA, safeFetch, readBody, scanImages } from './core.ts';
 
 const OLD_AUTH = 'https://sdplwfpmbavcfjfxfecf.supabase.co/auth/v1/token?grant_type=password';
 const OLD_KEY = 'sb_publishable_SUCM5H8OFZYV2nFKc-w9SA_SH8YAVaF';
-const ORIGINS = ['https://littledua.github.io']; // Pearly đọc số tiền Pinya
+const ORIGINS = ['https://littledua.github.io', 'https://tiemdua.netlify.app']; // Pearly đọc tiền; web Tiệm Dứa nối chuyến CPN
+// Web Tiệm Dứa (Supabase): xác minh admin Dứa bằng phiên đăng nhập của chính họ, đọc chuyến CPN có hàng Pinya đi chung
+const DUA_URL = 'https://aornraushxlloskdcqne.supabase.co';
+const DUA_KEY = 'sb_publishable_jYjOaekJKJkFb_mRBD7pWQ__kAzGMJ0';
 const PUBLIC_KINDS = ['settings', 'category', 'product'];
 const SESSION_DAYS = 60;
 const MAX_IMG = 5 * 1024 * 1024;
@@ -412,6 +415,65 @@ async function pearly(req, env) {
   };
 }
 
+
+// ---------- Nối với web Tiệm Dứa: chuyến CPN chở chung hàng Pinya ----------
+// Admin Dứa gửi kèm phiên Supabase của họ; Pinya hỏi lại Supabase Dứa xem đúng là admin không.
+async function duaAdmin(req) {
+  const m = /^Bearer\s+(\S{20,})$/i.exec(req.headers.get('Authorization') || '');
+  if (!m) throw new ApiError('Cần đăng nhập web Tiệm Dứa.', 401);
+  const h = { apikey: DUA_KEY, Authorization: 'Bearer ' + m[1], 'Content-Type': 'application/json' };
+  const r = await fetch(DUA_URL + '/rest/v1/rpc/is_admin', { method: 'POST', headers: h, body: '{}' });
+  if (!r.ok || (await r.json()) !== true) throw new ApiError('Tài khoản Tiệm Dứa này không có quyền.', 403);
+  return h;
+}
+const recordsOf = async (env, kind) => (await env.DB.prepare('SELECT id, data FROM records WHERE kind = ?').bind(kind).all()).results
+  .map(r => JSON.parse(r.data));
+
+// Đơn in đã về kho VN (có ngày về hoặc cân nặng), để chọn đi chung chuyến CPN
+async function linkJobs(req, env) {
+  await duaAdmin(req);
+  const [jobs, fees] = await Promise.all([recordsOf(env, 'printjob'), recordsOf(env, 'jobfee')]);
+  const inTrip = new Map();
+  fees.filter(f => f.linked === 'dua').forEach(f => (f.jobIds || []).forEach(id => inTrip.set(id, f.tripId)));
+  const list = jobs.filter(j => j.vnAt || +j.kg > 0)
+    .sort((a, b) => String(b.vnAt || '').localeCompare(String(a.vnAt || '')) || (b.createdAt || 0) - (a.createdAt || 0))
+    .slice(0, 60)
+    .map(j => ({ id: j.id, code: j.code || '', kg: +j.kg > 0 ? +j.kg : null, vn_at: j.vnAt || null, mvd: j.mvd || '',
+      items: (j.lines || []).map(l => `${l.productName} × ${l.qty}`).join(' · '), trip_id: inTrip.get(j.id) || null }));
+  return { jobs: list };
+}
+
+// Sau khi web Dứa lưu/xóa chuyến: Pinya tự đọc chuyến từ Supabase Dứa rồi ghi phần phí của Pinya thành phụ phí đơn in
+async function linkCpn(req, env) {
+  const h = await duaAdmin(req);
+  const b = await body(req);
+  const tripId = String(b.trip_id || '');
+  if (!/^[0-9a-f-]{36}$/i.test(tripId)) throw new ApiError('Thiếu mã chuyến.');
+  const r = await fetch(DUA_URL + '/rest/v1/domestic_shipments?select=code,shipped_date,fee_vnd,carrier,tracking_number,pinya_parts,orders:inbound_orders(status,domestic_weight_kg)&id=eq.' + tripId, { headers: h });
+  if (!r.ok) throw new ApiError('Không đọc được chuyến CPN bên Tiệm Dứa.', 502);
+  const trip = (await r.json())[0];
+  const id = 'cpn-' + tripId;
+  const jobs = new Map((await recordsOf(env, 'printjob')).map(j => [j.id, j]));
+  const parts = (trip && Array.isArray(trip.pinya_parts) ? trip.pinya_parts : [])
+    .filter(p => jobs.has(p.job_id) && +p.kg > 0)
+    .map(p => ({ jobId: p.job_id, kg: +p.kg, amount: Math.max(0, Math.round(+p.fee || 0)) }));
+  const t = now();
+  if (!parts.length) {
+    await writeBatch(env.DB, [env.DB.prepare("DELETE FROM records WHERE kind = 'jobfee' AND id = ?").bind(id)]);
+    return { ok: true, removed: true };
+  }
+  const old = await env.DB.prepare("SELECT data FROM records WHERE kind = 'jobfee' AND id = ?").bind(id).first();
+  const fee = {
+    id, linked: 'dua', tripId, tripCode: trip.code, tripFee: +trip.fee_vnd || 0, tripKg: Math.round(((trip.orders || []).filter(o => o.status !== 'cancelled').reduce((a, o) => a + (+o.domestic_weight_kg || 0), 0) + parts.reduce((a, p) => a + p.kg, 0)) * 1000) / 1000,
+    name: 'Chuyến ' + trip.code + ' (chung Tiệm Dứa)', amount: parts.reduce((a, p) => a + p.amount, 0),
+    jobIds: parts.map(p => p.jobId), parts,
+    note: [trip.shipped_date ? 'Gửi ' + trip.shipped_date.split('-').reverse().join('/') : '', trip.tracking_number ? 'MVĐ ' + trip.tracking_number : ''].filter(Boolean).join(' · '),
+    createdAt: old ? JSON.parse(old.data).createdAt || t : t
+  };
+  await writeBatch(env.DB, [upsertStmt(env.DB, { kind: 'jobfee', id, data: fee }, t)]);
+  return { ok: true, amount: fee.amount };
+}
+
 // ---------- định tuyến ----------
 async function body(req) { try { return await req.json(); } catch (e) { throw new ApiError('Dữ liệu gửi lên không đúng.'); } }
 
@@ -420,13 +482,14 @@ const ROUTES = {
   'GET records': getRecords, 'POST records': saveRecords,
   'POST track': trackOrders, 'POST order': submitOrder, 'POST reserve': reserveCode, 'POST action': customerAction,
   'POST proof': uploadProof, 'GET proof': getProof, 'POST image': uploadImage,
-  'POST import-images': importImages, 'POST carrier-track': trackCarrier, 'GET pearly': pearly
+  'POST import-images': importImages, 'POST carrier-track': trackCarrier, 'GET pearly': pearly,
+  'GET link/jobs': linkJobs, 'POST link/cpn': linkCpn
 };
 
 export async function handle(req, env) {
   const url = new URL(req.url);
   const origin = req.headers.get('Origin') || '';
-  const cors = ORIGINS.includes(origin) ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'authorization, content-type',
+  const cors = (ORIGINS.includes(origin) || /^https:\/\/[a-z0-9-]+--tiemdua\.netlify\.app$/.test(origin)) ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'authorization, content-type',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Max-Age': '86400', Vary: 'Origin' } : {};
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   const name = url.pathname.replace(/^\/api\/?/, '').replace(/\/$/, '');

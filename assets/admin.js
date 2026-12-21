@@ -1669,6 +1669,7 @@
           <div class="r"><b>${fmt.vnd(f.amount)}</b>
             <div>${ui.feDel === f.id
               ? `<button class="btn btn-danger btn-xs" type="button" data-act="fe-del-yes" data-id="${esc(f.id)}">Xóa</button> <button class="link-btn" type="button" data-act="fe-del-no">Thôi</button>`
+              : f.linked === 'dua' ? '<span class="sub">Tự cập nhật từ chuyến CPN bên Tiệm Dứa. Sửa, xóa ở web Dứa.</span>'
               : `<button class="btn btn-quiet btn-xs" type="button" data-act="fe-edit" data-id="${esc(f.id)}">Sửa</button> <button class="link-btn" type="button" data-act="fe-del-ask" data-id="${esc(f.id)}">Xóa</button>`}</div></div></div>
         <div class="tbl-wrap tbl-scroll">${shareRows(db, f, true)}</div></div>`).join('');
     return `<section class="panel" style="margin-top:20px"><div class="panel-h"><h2>Phụ phí chia theo cân nặng</h2><span class="muted">${fees.length ? fees.length + ' khoản · ' + fmt.vnd(total) : 'Ship nội địa, phí chung của cả lô'}</span></div>
