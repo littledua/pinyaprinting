@@ -25,7 +25,9 @@
   function target() {
     var h = location.hash.slice(1), m;
     try { h = decodeURIComponent(h); } catch (e) {}
-    if ((m = /^(?:don|dat-xong)-(PP-[\w-]+)$/i.exec(h))) return '/tra-cuu-don?ma=' + m[1].toUpperCase();
+    // Mã cũ PP-2612-0008 giờ là PP00008
+    if ((m = /^(?:don|dat-xong)-PP-\d{4}-(\d{4})$/i.exec(h))) return '/tra-cuu-don?ma=PP0' + m[1];
+    if (/^(don|dat-xong)-/.test(h)) return '/tra-cuu-don';
     if (h.indexOf('sp-') === 0) { m = h.slice(3); return PRODUCT.hasOwnProperty(m) ? '/product/' + PRODUCT[m] : '/products'; }
     if (h.indexOf('dm-') === 0) { m = h.slice(3); return CATEGORY.hasOwnProperty(m) ? '/category/' + CATEGORY[m] : '/products'; }
     return PAGE.hasOwnProperty(h) ? PAGE[h] : '/';
