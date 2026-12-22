@@ -401,18 +401,8 @@ async function pearly(req, env) {
   const u = await currentUser(req, env);
   if (!u) throw new ApiError('Chưa đăng nhập', 401);
   if (!u.pearly) throw new ApiError('not allowed', 403);
-  const { results } = await env.DB.prepare("SELECT kind, data, updated_at FROM records WHERE kind IN ('order', 'printjob', 'jobfee', 'logistic')").all();
-  const of = k => results.filter(r => r.kind === k);
-  const lastAt = (h, re) => { const l = (Array.isArray(h) ? h : []).filter(x => re.test(String(x.text || ''))).map(x => +x.at); return l.length ? Math.max(...l) : null; };
-  return {
-    orders: of('order').map(r => { const d = JSON.parse(r.data); return {
-      id: d.id, name: d.name, status: d.status, items: d.items, extraFee: d.extraFee, payPct: d.payPct, paid1: d.paid1, paid1Amount: d.paid1Amount,
-      balancePaid: d.balancePaid, paidNotice: d.paidNotice, createdAt: d.createdAt, updatedAt: d.updatedAt, shipping: d.shipping,
-      paidAt: lastAt(d.history, /^Xác nhận đã nhận tiền/), balAt: lastAt(d.history, /^Xác nhận đã thanh toán đủ/) }; }),
-    jobs: of('printjob').map(r => Object.assign(JSON.parse(r.data), { _upd: r.updated_at })),
-    fees: of('jobfee').map(r => JSON.parse(r.data)),
-    whs: of('logistic').map(r => JSON.parse(r.data))
-  };
+  // 22/12/2026: dữ liệu đã chuyển sang web Tiệm Dứa, Pearly đọc bên đó. Trả rỗng để không tính tiền hai lần.
+  return { orders: [], jobs: [], fees: [], whs: [] };
 }
 
 

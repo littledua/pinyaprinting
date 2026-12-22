@@ -86,6 +86,8 @@
   }
 
   // ==== Vẽ trang ====
+  // 22/12/2026: đơn, sản phẩm, xưởng đã chuyển sang web Tiệm Dứa. Trang này chỉ còn để xem lại.
+  const MOVED = `<p role="status" style="margin:0 0 16px;padding:12px 16px;border-radius:12px;background:#FFF3C9;color:#4A3500;font-weight:700;line-height:1.5">Đã chuyển sang web Tiệm Dứa. Đơn mới nhập bên đó, trang này chỉ để xem lại. <a href="https://tiemdua.netlify.app/admin" style="color:#1E3A52;text-decoration:underline">Mở admin Tiệm Dứa</a></p>`;
   function render() {
     if (!booted) return;
     if (P.loadError()) {
@@ -139,7 +141,7 @@
       case 'library': body = viewLibrary(db); break;
       default: body = viewOverview(db);
     }
-    app.innerHTML = `<div class="adm${ui.drawer ? ' drawer-on' : ''}">${side(db, r.view)}<main class="adm-main" id="main">${body}</main></div>`;
+    app.innerHTML = `<div class="adm${ui.drawer ? ' drawer-on' : ''}">${side(db, r.view)}<main class="adm-main" id="main">${MOVED}${body}</main></div>`;
     document.documentElement.classList.toggle('lock', !!ui.drawer);
     document.title = 'Quản trị · ' + db.settings.shopName;
     if (keep) restore(keep);
