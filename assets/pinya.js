@@ -1424,7 +1424,7 @@
       } else {
         setSync('error');
         window.dispatchEvent(new CustomEvent('pinya:save-error', { detail: errText(e) }));
-        retryT = setTimeout(flush, 8000);
+        if (!e || e.status !== 410) retryT = setTimeout(flush, 8000); // 410: web đã khóa, thử lại cũng vô ích
       }
     } finally { flushing = false; }
   }

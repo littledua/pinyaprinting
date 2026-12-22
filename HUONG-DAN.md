@@ -1,5 +1,7 @@
 # Pinya Printing · web đặt in
 
+> **Từ 22/12/2026 web này đã gộp vào Tiệm Dứa** (https://tiemdua.netlify.app). Link cũ tự chuyển sang web mới, trang `/admin` chỉ để xem lại. Phần dưới là hướng dẫn cũ.
+
 Web tĩnh (HTML/CSS/JS thuần), không cần cài đặt hay build. Mở `index.html` bằng trình duyệt là chạy (dữ liệu trên máy chủ Cloudflare nếu `assets/config.js` có `api`).
 
 ## Các trang

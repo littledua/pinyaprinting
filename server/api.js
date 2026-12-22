@@ -467,6 +467,10 @@ async function linkCpn(req, env) {
 // ---------- định tuyến ----------
 async function body(req) { try { return await req.json(); } catch (e) { throw new ApiError('Dữ liệu gửi lên không đúng.'); } }
 
+// 22/12/2026: đã gộp về web Tiệm Dứa, web này chỉ để xem lại. Khóa mọi đường ghi dữ liệu để không ai nhập nhầm chỗ.
+const MOVED = () => { throw new ApiError('Đã chuyển sang web Tiệm Dứa (tiemdua.netlify.app), nhập bên đó nhé. Trang này chỉ để xem lại.', 410); };
+const FROZEN = ['POST records', 'POST order', 'POST reserve', 'POST action', 'POST proof', 'POST image', 'POST import-images', 'POST link/cpn'];
+
 const ROUTES = {
   'POST login': login, 'POST logout': logout, 'GET me': me, 'POST password': changePassword,
   'GET records': getRecords, 'POST records': saveRecords,
@@ -475,6 +479,7 @@ const ROUTES = {
   'POST import-images': importImages, 'POST carrier-track': trackCarrier, 'GET pearly': pearly,
   'GET link/jobs': linkJobs, 'POST link/cpn': linkCpn
 };
+FROZEN.forEach(k => { ROUTES[k] = MOVED; });
 
 export async function handle(req, env) {
   const url = new URL(req.url);

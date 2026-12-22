@@ -2,21 +2,43 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Pinya Printing</title>
-<meta name="description" content="Pinya Printing: in giấy, in nhựa mica, in 3D, in vải tại xưởng. Xem giá từng phân loại, đặt hàng và theo dõi tiến độ in.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%231E3A52' stroke-width='2.4'/%3E%3Ccircle cx='16' cy='16' r='4.5' fill='%238FCBF0'/%3E%3Cpath d='M16 1v30M1 16h30' stroke='%231E3A52' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;600;700;800&family=Quicksand:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="assets/base.css">
-<link rel="stylesheet" href="assets/app.css">
-<link rel="stylesheet" href="assets/shop.css">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Little Store of Dứa</title>
+<meta name="description" content="Tiệm đã chuyển sang web mới: tiemdua.netlify.app">
+<link rel="canonical" href="https://tiemdua.netlify.app/">
+<noscript><meta http-equiv="refresh" content="0;url=https://tiemdua.netlify.app/"></noscript>
+<script>
+// Web in ấn cũ đã gộp vào Tiệm Dứa. Link cũ dạng #... mở đúng trang tương ứng bên web mới.
+(function () {
+  var WEB = 'https://tiemdua.netlify.app';
+  var PRODUCT = {
+    spmuuzwd0h0jot: 'a8d839e5-898f-5bc5-81cf-59eb7375cf55',
+    spmx170s29mcim: '7e7be484-3023-56e8-8cfb-2839cdcd8c42',
+    spmx170ukxn1uf: 'ffddfe08-ea07-5df0-9c8b-028aaf6aeefe',
+    spmx170vux8bhm: 'ad8f2d38-02ed-5345-afb7-addd223f1142',
+    spmx170wwxf8mv: '4577011e-c4b9-5c8c-8ab3-266458ed988d',
+    spmx170y21m1nz: '6d36c5bd-c95c-5833-a380-2e1abc990988'
+  };
+  var CATEGORY = { 'in-3d': 'in-3d', 'doll-bong': 'doll-dat-lam' }; // danh mục còn trống thì về trang tất cả sản phẩm
+  var PAGE = { 'theo-doi': '/tra-cuu-don', 'lien-he': '/contact', 'gui-file': '/contact', 'danh-muc': '/products',
+    'tim-kiem': '/products', 'gio-hang': '/products', 'thanh-toan': '/products' };
+  function target() {
+    var h = location.hash.slice(1), m;
+    try { h = decodeURIComponent(h); } catch (e) {}
+    if ((m = /^(?:don|dat-xong)-(PP-[\w-]+)$/i.exec(h))) return '/tra-cuu-don?ma=' + m[1].toUpperCase();
+    if (h.indexOf('sp-') === 0) { m = h.slice(3); return PRODUCT.hasOwnProperty(m) ? '/product/' + PRODUCT[m] : '/products'; }
+    if (h.indexOf('dm-') === 0) { m = h.slice(3); return CATEGORY.hasOwnProperty(m) ? '/category/' + CATEGORY[m] : '/products'; }
+    return PAGE.hasOwnProperty(h) ? PAGE[h] : '/';
+  }
+  location.replace(WEB + target());
+})();
+</script>
+<style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f8fdff;color:#24506a;font:16px/1.6 system-ui,sans-serif;text-align:center;padding:16px;box-sizing:border-box}
+a{color:#1f6a8c;font-weight:700}
+</style>
 </head>
 <body>
-<div id="shop"><p class="wrap page" id="boot" style="padding-top:40px">Đang tải…</p><noscript><style>#boot{display:none}</style><p class="wrap page">Trang cần bật JavaScript để hiện sản phẩm.</p></noscript></div>
-<script src="assets/config.js"></script>
-<script src="assets/pinya.js"></script>
-<script src="assets/shop.js"></script>
+<p>Tiệm đã chuyển sang web mới.<br><a href="https://tiemdua.netlify.app/">Mở Tiệm Dứa</a></p>
 </body>
 </html>
